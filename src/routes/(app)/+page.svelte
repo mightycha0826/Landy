@@ -48,7 +48,7 @@
 			? new Date(S.profile.suspended_until).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
 			: null
 	);
-	const maxRooms = $derived(S.settings?.max_open_rooms ?? 5);
+	const maxRooms = $derived(INBOX.maxOpenRooms ?? S.settings?.max_open_rooms ?? 5);
 
 	// 앱 틀이 켜 둔 대화 목록 — 다른 탭에 다녀와도 기억해 둔 목록을 바로 그리고 뒤에서 새로 읽는다
 	const inbox = INBOX;

@@ -114,6 +114,7 @@ export type ReportReason =
 	| 'personal_info'
 	| 'hate'
 	| 'impersonation'
+	| 'catfish'
 	| 'other';
 
 export type SendResult =

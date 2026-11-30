@@ -56,6 +56,8 @@ class Inbox {
 	serverAt = $state(0);
 	/** 나와 이어질 수 있는 누군가가 지금 상대를 찾고 있다 (Phase 99) — 목록을 읽을 때 같이 와서 요청이 늘지 않는다 */
 	othersSeeking = $state(false);
+	/** 보상 등으로 달라진 내 동시 대화 상한. 서버가 알려 준다. */
+	maxOpenRooms = $state<number | null>(null);
 	/** 평가 대상이 바뀌었을 때만 증가한다. 메시지·읽음 폴링은 평가 큐를 다시 열지 않는다. */
 	roomRevision = $state(0);
 	#signature = '';
@@ -95,6 +97,7 @@ class Inbox {
 		this.failed = false;
 		this.skew = this.serverAt = 0;
 		this.othersSeeking = false;
+		this.maxOpenRooms = null;
 		this.#seen = null;
 		this.#signature = '';
 		this.roomRevision++;
@@ -155,7 +158,8 @@ class Inbox {
 			return;
 		}
 		this.failed = false;
-		const res = data as { rooms: InboxRoom[]; server_now: string; others_seeking?: boolean };
+		const res = data as { rooms: InboxRoom[]; server_now: string; others_seeking?: boolean; max_open_rooms?: number };
+		this.maxOpenRooms = res.max_open_rooms ?? null;
 		this.othersSeeking = res.others_seeking === true;
 		this.skew = Date.parse(res.server_now) - Date.now();
 		this.serverAt = Date.parse(res.server_now);

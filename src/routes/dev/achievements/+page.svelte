@@ -40,6 +40,7 @@
 		granted: opts.granted ?? false
 	});
 	const items: Achievement[] = [
+		A('catfish_killer', '넷카마 킬러', '', 'special', [1, 1, 1], 1, 3, { unit: '', description: '사칭 신고가 확인된 사람 · 최대 채팅방 5개, 랜덤 닉네임 변경권 5개 (계정당 1회)', granted: true }),
 		A('warm', '따뜻한 사람', '🌡️', 'manner', [42, 45, 50], 45.2, 2, { unit: '도', description: '매너 온도', new: true }),
 		A('good', '호평 수집가', '👍', 'manner', [10, 50, 200], 12, 1, { description: '"좋았어요" 평가 받기' }),
 		A('kind', '친절왕', '🤝', 'manner', [10, 50, 200], 4, 0, { description: '"친절해요" 받기' }),

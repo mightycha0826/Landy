@@ -65,6 +65,7 @@ export const REASON_LABEL: Record<string, string> = {
 	harassment: '욕설·괴롭힘',
 	hate: '혐오 표현',
 	impersonation: '사칭',
+	catfish: '넷카마 신고',
 	spam: '도배·광고',
 	other: '기타',
 	/** AI 자동 감지만 붙인다 (학생 신고 사유에는 없음) */

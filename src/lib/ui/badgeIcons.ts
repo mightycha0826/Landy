@@ -3,6 +3,8 @@
  * 24×24 칸, 선(stroke)으로만. 코드는 private.achievement_defs 의 code 와 같다. 없는 코드는 별.
  */
 export const BADGE_ICONS: Record<string, string> = {
+	// 사칭 신고를 운영진이 확인한 사람에게 주는 금뱃지 — 방패와 돋보기
+	catfish_killer: 'M12 3.5l7.5 3v5.3c0 4.4-3.2 7.7-7.5 8.7-4.3-1-7.5-4.3-7.5-8.7V6.5zM14.5 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM13.8 13.3l3 3',
 	// 매너
 	warm: 'M10 14.5V5a2 2 0 0 1 4 0v9.5a3.8 3.8 0 1 1-4 0zM12 9v7.2M15.5 6.5h2M15.5 9.5h2',
 	good: 'M7.5 10.5v8.5H4.5v-8.5zM7.5 10.5l3.4-6a1.8 1.8 0 0 1 3.3 1.3L13.4 9h5a1.8 1.8 0 0 1 1.7 2.3l-1.9 6.2a2 2 0 0 1-1.9 1.5H7.5',
@@ -39,6 +41,7 @@ export const BADGE_ICONS: Record<string, string> = {
  * 없는 코드는 브랜드 코랄.
  */
 export const ENAMEL: Record<string, string> = {
+	catfish_killer: '#bd202b',
 	// 매너
 	warm: '#ff6a3d',
 	good: '#3b82f6',

@@ -18,6 +18,9 @@
 			<button class="reason" class:on={reason === r.v} aria-pressed={reason === r.v} onclick={() => (reason = r.v)}>{r.label}</button>
 		{/each}
 	</div>
+	{#if reason === 'catfish'}
+		<p class="catfish-info">다른 사람인 척하며 속인 내용을 알려 주세요. 운영진이 사칭 사실을 확인하면 최대 채팅방 5개, 랜덤 닉네임 변경권 5개, ‘넷카마 킬러’ 금뱃지를 드려요. 보상은 계정당 한 번 지급돼요.</p>
+	{/if}
 	<textarea class="note" bind:value={note} rows="2" maxlength="1000" aria-label="운영진에게 더 알려줄 내용 (선택)" placeholder="운영진에게 더 알려줄 내용 (선택)"></textarea>
 </div>
 
@@ -58,5 +61,11 @@
 		outline: none;
 		resize: none;
 		font-size: 16px; /* 16px 미만이면 아이폰이 확대한다 (Phase 41) */
+	}
+	.catfish-info {
+		margin: 0 0 12px;
+		color: var(--text-2);
+		font-size: 14px;
+		line-height: 1.6;
 	}
 </style>

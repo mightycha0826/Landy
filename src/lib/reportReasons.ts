@@ -7,6 +7,7 @@ export const REPORT_REASONS: { v: ReportReason; label: string }[] = [
 	{ v: 'harassment', label: '욕설·괴롭힘' },
 	{ v: 'hate', label: '혐오 표현' },
 	{ v: 'impersonation', label: '다른 사람인 척해요' },
+	{ v: 'catfish', label: '넷카마 신고' },
 	{ v: 'spam', label: '도배·광고' },
 	{ v: 'other', label: '기타' }
 ];
