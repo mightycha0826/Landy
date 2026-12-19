@@ -8368,7 +8368,21 @@ $fn$;
 revoke all on function private.mission_count(uuid, text, timestamptz) from public, anon, authenticated;
 
 -- 오늘의 미션 화면 — 미션 3개(진행 · 받았나) · 보너스 · 크리스마스 접속 · 가입 선물 · 쿠키 잔액
-create or replace function public.my_missions()
+-- 크리스마스 이벤트 중인가 (Phase 119) — p_preview: 개발자 서버 앱이 true 로 부른다.
+--   그때 부른 사람이 관리자 · 개발자면 시작 전에도 이벤트 중으로 친다 (미리 보기). 끝난 뒤는 아무도 아니다.
+create or replace function private.xmas_live(p_preview boolean default false)
+returns boolean language sql stable security definer set search_path = '' as $fn$
+  select coalesce((select s.xmas_from is not null and s.xmas_until is not null and now() <= s.xmas_until
+                      and (now() >= s.xmas_from
+                           or (p_preview and exists (select 1 from private.staff t where t.user_id = auth.uid() and t.role in ('admin', 'developer'))))
+                     from public.app_settings s where s.id), false);
+$fn$;
+revoke all on function private.xmas_live(boolean) from public, anon, authenticated;
+
+-- Phase 119 에서 인자(p_preview)가 늘었다 — 옛 판을 지운다
+drop function if exists public.my_missions();
+drop function if exists public.mission_claim(text);
+create or replace function public.my_missions(p_preview boolean default false)
 returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
 declare
   me uuid := auth.uid();
@@ -8382,7 +8396,7 @@ begin
   if me is null then raise exception 'unauthenticated'; end if;
   select * into s from public.app_settings where id;
   select * into p from public.profiles where id = me;
-  if s.xmas_from is null or s.xmas_until is null or now() < s.xmas_from or now() > s.xmas_until then
+  if not private.xmas_live(p_preview) then
     return jsonb_build_object('active', false, 'cookies', p.cookies);
   end if;
   select coalesce(array_agg(l.reason || '|' || l.ref), '{}') into claimed
@@ -8396,6 +8410,7 @@ begin
     join private.mission_defs() d on d.code = m.code;
   return jsonb_build_object(
     'active', true,
+    'preview', now() < s.xmas_from, -- 개발자 서버 미리 보기 (Phase 119)
     'day', v_day,
     'cookies', p.cookies,
     'missions', v_list,
@@ -8410,7 +8425,7 @@ $fn$;
 
 -- 받기 — p_code: 오늘의 미션 코드 · 'all'(셋 다) · 'attend' · 'signup'
 --   ok | already | not_done | closed | not_eligible | bad_code
-create or replace function public.mission_claim(p_code text)
+create or replace function public.mission_claim(p_code text, p_preview boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $fn$
 declare
   me uuid := auth.uid();
@@ -8429,7 +8444,7 @@ begin
   if not found or not p.onboarded or p.status <> 'active' or coalesce(p.suspended_until > now(), false) then
     return jsonb_build_object('status', 'not_eligible');
   end if;
-  if s.xmas_from is null or s.xmas_until is null or now() < s.xmas_from or now() > s.xmas_until then
+  if not private.xmas_live(p_preview) then
     return jsonb_build_object('status', 'closed');
   end if;
   if p_code = 'all' then
@@ -8456,10 +8471,10 @@ begin
 end
 $fn$;
 
-revoke all on function public.my_missions() from public, anon;
-revoke all on function public.mission_claim(text) from public, anon;
-grant execute on function public.my_missions() to authenticated;
-grant execute on function public.mission_claim(text) to authenticated;
+revoke all on function public.my_missions(boolean) from public, anon;
+revoke all on function public.mission_claim(text, boolean) from public, anon;
+grant execute on function public.my_missions(boolean) to authenticated;
+grant execute on function public.mission_claim(text, boolean) to authenticated;
 notify pgrst, 'reload schema';
 
 -- ════════════════════════════════════════════════════════════════════
@@ -8476,3 +8491,14 @@ notify pgrst, 'reload schema';
 --  실DB 는 supabase/migrations/20261220140000_dev_server_phase118.sql 을 실행한다 (여러 번 실행해도 같다).
 -- ════════════════════════════════════════════════════════════════════
 --  (함수는 Phase 53 자리의 private.maint_global · private.in_maintenance, my_account · heartbeat 는 제자리에서 고쳤다)
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 119 — 크리스마스 미리 보기: 개발자 서버에서 관리자 · 개발자는 이벤트 시작 전에도 본다
+--
+--  · 개발자 서버 앱(PUBLIC_DEV_SERVER=1)만 my_missions · mission_claim 을 p_preview = true 로 부른다.
+--    부른 사람이 관리자 · 개발자면 시작 시각(xmas_from) 전에도 이벤트 중 (private.xmas_live). 학생 · 본 서버 앱은 그대로.
+--  · 미리 보기에서 받은 보상도 진짜 쿠키다 (운영진 계정에만 쌓인다 — 관리자 › 사용자에서 뺄 수 있다).
+--  · 다음 크리스마스 기능(Phase 111~)도 기간 확인은 private.xmas_live(p_preview) 하나로 한다.
+--  실DB 는 supabase/migrations/20261220150000_xmas_preview_phase119.sql 을 실행한다 (여러 번 실행해도 같다).
+--  (함수는 Phase 110 자리에서 고쳤다)
+-- ════════════════════════════════════════════════════════════════════

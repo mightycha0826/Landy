@@ -4223,12 +4223,38 @@ console.log('\n[Phase 118] 개발자 서버 — 점검 중에도 관리자 · �
 	await resetPool();
 }
 
+console.log('\n[Phase 119] 크리스마스 미리 보기 — 개발자 서버의 관리자 · 개발자만');
+{
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	const [stu, boss, dev, mod] = [await person('m', 'f'), await person('f', 'm'), await person('m', 'f'), await person('f', 'm')];
+	await db.query(`insert into private.staff (user_id, role) values ($1, 'admin'), ($2, 'developer'), ($3, 'moderator')`, [boss, dev, mod]);
+	await setWindow(at(48), at(96), at(24 * 10)); // 이틀 뒤 시작
+	const mine = (u, preview) => rpcAs(u, 'my_missions', preview);
+	check('★ 시작 전: 본 서버 앱(미리 보기 아님)은 관리자도 없음', (await rpcAs(boss, 'my_missions')).active === false && (await mine(boss, false)).active === false);
+	const pb = await mine(boss, true), pd = await mine(dev, true);
+	check('★ 시작 전: 개발자 서버의 관리자 · 개발자는 미리 본다 (preview 표시)', pb.active && pb.preview === true && pb.missions.length === 3 && pd.active && pd.preview === true, JSON.stringify(pb));
+	check('★ 학생 · 운영자(moderator)는 미리 보기를 청해도 없음', (await mine(stu, true)).active === false && (await mine(mod, true)).active === false);
+	check('★ 미리 보기 아닌 받기는 닫힘', (await rpcAs(boss, 'mission_claim', 'chat')).status === 'closed' && (await rpcAs(stu, 'mission_claim', 'chat', true)).status === 'closed');
+	const c = await rpcAs(boss, 'mission_claim', pb.missions[0].code, true);
+	check('미리 보기에서도 받기가 그대로 (안 한 미션은 not_done)', c.status === 'not_done', JSON.stringify(c));
+	check('미리 보기에선 가입 선물 · 출석 없음 (기간 전 가입 · 공개 날 아님)', pb.signup === null && pb.attend === null);
+	await setWindow(at(-24), at(0), at(24 * 7));
+	const live = await mine(boss, true);
+	check('이벤트 중엔 미리 보기 표시가 꺼진다', live.active && live.preview === false && (await rpcAs(stu, 'my_missions')).active === true);
+	await setWindow(at(-24 * 10), at(-24 * 5), at(-1));
+	check('★ 끝난 뒤는 미리 보기로도 없음', (await mine(boss, true)).active === false && (await rpcAs(boss, 'mission_claim', 'chat', true)).status === 'closed');
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

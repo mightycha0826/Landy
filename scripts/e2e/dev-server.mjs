@@ -24,15 +24,20 @@ let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : '  ' + d}`); };
 const browser = await chromium.launch({ executablePath: CHROME });
 
-async function open({ staff, maint }) {
+let missionArgs = null;
+async function open({ staff, maint, path = '/' }) {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
 	await ctx.route('https://fake-proj.supabase.co/**', async (route) => {
-		const p = new URL(route.request().url()).pathname;
+		const req = route.request(); const p = new URL(req.url()).pathname;
 		const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 		const rpc = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : null;
 		if (p === '/auth/v1/token') return json(session);
 		if (p.startsWith('/auth/v1/')) return json({});
 		if (rpc === 'my_account') return json({ has_password: true, name: '김운영', grade: 1, name_source: 'roster', dev_access: staff });
+		// 크리스마스 미리 보기 (Phase 119) — 개발자 서버 앱은 p_preview 로 묻는다
+		if (rpc === 'my_missions') { missionArgs = req.postDataJSON(); return json(missionArgs?.p_preview && staff
+			? { active: true, preview: true, cookies: 0, missions: [{ code: 'chat', title: '산타처럼 새 친구 만나기', desc: '새 대화를 1번 시작해요', target: 1, reward: 10, progress: 0, claimed: false }], bonus: { reward: 20, claimed: false }, attend: null, signup: null }
+			: { active: false, cookies: 0 }); }
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
 		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
 		if (rpc === 'my_achievements') return json({ items: [], featured: [], chosen: [] });
@@ -44,7 +49,7 @@ async function open({ staff, maint }) {
 	});
 	await ctx.addInitScript((s) => { try { localStorage.setItem('push-asked-v1', '1'); localStorage.setItem('sb-fake-proj-auth-token', JSON.stringify(s)); } catch {} }, session);
 	const page = await ctx.newPage();
-	await page.goto(BASE + '/');
+	await page.goto(BASE + path);
 	await page.waitForTimeout(2500);
 	return { ctx, page };
 }
@@ -58,6 +63,17 @@ try {
 		check('개발자 서버 표시에 본 서버 점검 중', ribbon, await page.locator('.dev-ribbon').textContent());
 		check('안내 화면도 없다', !(await page.getByText('개발자 서버예요').count()));
 		await page.screenshot({ path: `${OUT}/dev-server-staff.png` });
+		await ctx.close();
+	}
+	console.log('[개발자 서버] 크리스마스 미리 보기');
+	{
+		const { ctx, page } = await open({ staff: true, maint: true, path: '/me' });
+		const row = page.getByRole('button', { name: /오늘의 미션/ });
+		check('★ 프로필에 "오늘의 미션 · 미리 보기"', await row.waitFor({ timeout: 5000 }).then(async () => (await row.textContent())?.includes('미리 보기'), () => false));
+		check('미리 보기로 물었다 (p_preview)', missionArgs?.p_preview === true, JSON.stringify(missionArgs));
+		await row.click();
+		check('창에 미리 보기 안내', await page.getByText('이벤트 시작 전 미리 보기예요').waitFor({ timeout: 3000 }).then(() => true, () => false));
+		await page.screenshot({ path: `${OUT}/dev-server-preview.png` });
 		await ctx.close();
 	}
 	console.log('[개발자 서버] 학생');

@@ -4,14 +4,16 @@
 	 * 미션은 날마다 3개(한국 날짜), 하나 10쿠키 · 셋 다 하면 +20. 트리 공개 날 출석 +100, 기간에 가입하면 +50.
 	 * 프로필을 열 때 한 번만 묻고(my_missions), 받기는 그 대답으로 이 자리에서 고친다 — 다시 묻지 않는다.
 	 * 묻지 못했거나(DB 가 Phase 110 전 등) 기간이 아니면 줄 자체를 그리지 않는다.
+	 * 개발자 서버에서는 미리 보기로 묻는다 (Phase 119) — 관리자 · 개발자는 시작 전에도 보이고 "미리 보기" 표시.
 	 */
 	import Sheet from './Sheet.svelte';
 	import { rpc } from '$lib/rpc';
 	import { errMsg, toast } from '$lib/state.svelte';
+	import { DEV_SERVER } from '$lib/devServer';
 
 	type Mission = { code: string; title: string; desc: string; target: number; reward: number; progress: number; claimed: boolean };
 	type Reward = { reward: number; claimed: boolean };
-	type Missions = { active: boolean; cookies: number; missions?: Mission[]; bonus?: Reward; attend?: Reward | null; signup?: Reward | null };
+	type Missions = { active: boolean; preview?: boolean; cookies: number; missions?: Mission[]; bonus?: Reward; attend?: Reward | null; signup?: Reward | null };
 	type Claim = { status: 'ok' | 'already' | 'not_done' | 'closed' | 'not_eligible' | 'bad_code'; reward?: number; cookies?: number };
 
 	let m = $state<Missions | null>(null);
@@ -19,7 +21,7 @@
 	let busy = $state<string | null>(null);
 
 	$effect(() => {
-		rpc<Missions>('my_missions')
+		rpc<Missions>('my_missions', DEV_SERVER ? { p_preview: true } : undefined)
 			.then((d) => (m = d))
 			.catch(() => {});
 	});
@@ -36,7 +38,7 @@
 		if (!m || busy) return;
 		busy = code;
 		try {
-			const r = await rpc<Claim>('mission_claim', { p_code: code });
+			const r = await rpc<Claim>('mission_claim', DEV_SERVER ? { p_code: code, p_preview: true } : { p_code: code });
 			if (r.status === 'ok' || r.status === 'already') {
 				if (code === 'all' && m.bonus) m.bonus.claimed = true;
 				else if (code === 'attend' && m.attend) m.attend.claimed = true;
@@ -74,7 +76,7 @@
 			<span class="ico" aria-hidden="true">
 				<svg viewBox="0 0 24 24" fill="none"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.4l-4.8 2.5.9-5.4L4.2 8.7l5.4-.8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
 			</span>
-			<span class="label">오늘의 미션{#if ready}<span class="dot" aria-label="받을 보상 있음"></span>{/if}</span>
+			<span class="label">오늘의 미션{#if m.preview}<span class="pv">미리 보기</span>{/if}{#if ready}<span class="dot" aria-label="받을 보상 있음"></span>{/if}</span>
 			<span class="count num">{done}/{list.length} · 쿠키 {m.cookies}개</span>
 			<svg class="g-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
 		</button>
@@ -85,6 +87,7 @@
 	<Sheet onclose={() => (open = false)} label="오늘의 미션">
 		<div class="body">
 			<h2>오늘의 크리스마스 미션</h2>
+			{#if m.preview}<p class="pv-note">이벤트 시작 전 미리 보기예요 (운영진에게만). 받은 쿠키는 진짜로 쌓여요.</p>{/if}
 			<p class="muted">미션은 매일 자정에 바뀌어요. 가진 쿠키 <b class="num">{m.cookies}개</b></p>
 			<ul class="list">
 				{#each list as x (x.code)}
@@ -154,6 +157,24 @@
 		border-radius: 50%;
 		background: var(--danger, #e5484d);
 		vertical-align: 2px;
+	}
+	.pv {
+		margin-left: 6px;
+		padding: 1px 6px;
+		border-radius: 6px;
+		background: var(--row);
+		color: var(--text-2);
+		font-size: 11px;
+		font-weight: 700;
+		vertical-align: 2px;
+	}
+	.pv-note {
+		margin: 0;
+		padding: 8px 12px;
+		border-radius: 10px;
+		background: var(--row);
+		color: var(--text-2);
+		font-size: 13px;
 	}
 	.count {
 		color: var(--text-2);

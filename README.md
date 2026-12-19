@@ -982,4 +982,9 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       올리기: `npm run build` → `npx wrangler deploy --env dev` (처음 한 번은 Cloudflare 대시보드 › cnsatinder-dev 에 본 서버와 같은 변수 · 비밀값을 넣는다 —
       Supabase 주소 · 키, 세션 비밀, VAPID). 푸시 알림 · 예약 작업은 본 서버만 돈다. 점검 중 순서: 점검 켜기 → 개발자 서버에서 새 버전 확인 → 운영 화면 › 업데이트 → 점검 끄기.
       실DB 미반영 (`supabase/migrations/20261220140000_dev_server_phase118.sql`). 스키마 테스트 [Phase 118] · 화면 dev-server.
+- [ ] **Phase 119 — 크리스마스 미리 보기: 개발자 서버에서 관리자 · 개발자는 이벤트 시작 전에도 본다** —
+      개발자 서버 앱만 `my_missions` · `mission_claim` 을 `p_preview = true` 로 부르고, 부른 사람이 관리자 · 개발자면 시작 시각 전에도 이벤트 중
+      (`private.xmas_live(p_preview)` — 다음 크리스마스 기능도 기간 확인은 이것 하나로). 끝난 뒤는 아무도 아니다. 학생 · 본 서버 앱은 그대로.
+      미션 줄 · 창에 "미리 보기" 표시. 미리 보기에서 받은 쿠키도 진짜로 쌓인다(운영진 계정만).
+      두 함수에 인자가 늘어 옛 판을 지우고 다시 만든다. 실DB 미반영 (`supabase/migrations/20261220150000_xmas_preview_phase119.sql`). 스키마 테스트 [Phase 119] · 화면 dev-server.
 - [ ] Phase 7 — (보류) Durable Object 전송 계층. 학술탐구 큐 · 벤치는 별도 저장소(serverless-log-queue)에서 진행하고, 앱 적용 여부는 실험 결과를 본 뒤 따로 정한다.
