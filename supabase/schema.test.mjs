@@ -4249,12 +4249,86 @@ console.log('\n[Phase 119] 크리스마스 미리 보기 — 개발자 서버의
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 113] 내 트리에 편지를 달아줘');
+{
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	const [own, a, b, c, d, boss] = [await person('f', 'm'), await person('m', 'f'), await person('m', 'f'), await person('f', 'm'), await person('m', 'f'), await person('f', 'm')];
+	await db.query(`insert into private.staff (user_id, role) values ($1, 'developer')`, [boss]);
+	const add = (who, token, orn, body) => rpcAs(who, 'tree_note_add', token, orn, body);
+
+	await setWindow(at(48), at(96), at(24 * 10));
+	check('★ 이벤트 전: 트리 없음 (미리 보기면 개발자는 보인다)', (await rpcAs(own, 'tree_mine')).active === false && (await rpcAs(boss, 'tree_mine', true)).active === true && (await rpcAs(own, 'tree_mine', true)).active === false);
+	check('이벤트 전엔 만들 수 없다', (await rpcAs(own, 'tree_save', 'pine')).status === 'closed');
+
+	await setWindow(at(-24), at(48), at(24 * 7)); // 어제 시작 · 이틀 뒤 공개
+	check('★ 처음엔 트리 없음', (await rpcAs(own, 'tree_mine')).tree === null);
+	check('없는 모양은 안 된다', (await rpcAs(own, 'tree_save', 'palm')).status === 'bad_skin');
+	const made = await rpcAs(own, 'tree_save', 'pine');
+	const token = made.token;
+	check('★ 트리 만들기 → 링크 토큰', made.status === 'ok' && /^[0-9a-f-]{36}$/.test(token));
+	const again = await rpcAs(own, 'tree_save', 'snow');
+	check('모양을 바꿔도 링크는 그대로', again.token === token && (await rpcAs(own, 'tree_mine')).tree.skin === 'snow');
+
+	const v0 = await rpcAs(a, 'tree_view', token);
+	check('★ 남의 트리 보기: 주인 닉네임 · 모양 · 빈 장식', v0.status === 'ok' && v0.own === false && v0.skin === 'snow' && typeof v0.owner === 'string' && v0.notes.length === 0 && v0.today === 0, JSON.stringify(v0));
+	check('없는 트리', (await rpcAs(a, 'tree_view', '00000000-0000-4000-8000-000000000000')).status === 'not_found');
+	check('내 트리에는 못 단다', (await add(own, token, 'ball', '안녕')).status === 'own');
+	check('없는 장식 · 빈 편지 · 300자 넘음', (await add(a, token, 'rocket', '안녕')).status === 'bad_ornament' && (await add(a, token, 'ball', '   ')).status === 'empty' && (await add(a, token, 'ball', '가'.repeat(301))).status === 'too_long');
+	await expectError('★ 신상정보는 규칙 필터가 막는다', () => add(a, token, 'ball', '인스타 아이디 알려줘'), 'personal_info');
+
+	check('★ 기본 장식은 무료로 달린다', (await add(a, token, 'ball', '메리 크리스마스!')).status === 'ok');
+	check('하루 3통까지', (await add(a, token, 'bell', '두 번째')).status === 'ok' && (await add(a, token, 'candy', '세 번째')).status === 'ok' && (await add(a, token, 'sock', '네 번째')).status === 'daily_limit');
+	const v1 = await rpcAs(a, 'tree_view', token);
+	check('★ 같은 사람은 같은 익명 이름 · 방문자에게 본문 없음', v1.notes.length === 3 && new Set(v1.notes.map((n) => n.alias)).size === 1 && v1.notes.every((n) => !('body' in n)) && v1.today === 3, JSON.stringify(v1.notes));
+
+	check('★ 고급 장식은 20쿠키 — 모자라면 안 된다', (await add(b, token, 'star', '별')).status === 'not_enough_cookies');
+	await svc('admin_grant_cookies', adm, b, 30);
+	const paid = await add(b, token, 'star', '별 달아 줄게');
+	check('★ 쿠키로 고급 장식 → 잔액 10', paid.status === 'ok' && paid.cookies === 10, JSON.stringify(paid));
+
+	const m0 = await rpcAs(own, 'tree_mine');
+	check('★ 공개 전: 주인도 본문을 못 본다 (장식 · 익명 이름만)', m0.opened === false && m0.tree.notes.length === 4 && m0.tree.notes.every((n) => n.body === null), JSON.stringify(m0.tree.notes));
+
+	await db.query(`insert into public.blocks (blocker_id, blocked_id) values ($1, $2)`, [own, c]);
+	const blocked = await add(c, token, 'ball', '차단당한 편지');
+	check('★ 차단한 사람의 편지: 달린 것처럼 보이고 실제로는 없다', blocked.status === 'ok' && (await rpcAs(own, 'tree_mine')).tree.notes.length === 4);
+
+	await db.query(`update public.profiles set suspended_until = now() + interval '1 day' where id = $1`, [d]);
+	check('이용 제한 중이면 못 단다', (await add(d, token, 'ball', '안녕')).status === 'not_eligible');
+	await db.query(`update public.profiles set suspended_until = null where id = $1`, [d]);
+
+	const ownBal = async () => (await one('select cookies from public.profiles where id = $1', [own])).cookies;
+	check('편지 10통 전에는 보상 없음', (await ownBal()) === 0);
+	for (const [w, i] of [[d, 1], [d, 2], [d, 3], [b, 2], [b, 3]]) await add(w, token, 'bell', `편지 ${i}`);
+	check('9통까지는 아직', (await rpcAs(own, 'tree_mine')).tree.notes.length === 9 && (await ownBal()) === 0);
+	await add(boss, token, 'candy', '열 번째');
+	check('★ 편지 10통 → 주인에게 50쿠키', (await ownBal()) === 50, String(await ownBal()));
+	await add(boss, token, 'candy', '열한 번째');
+	check('10통 보상은 한 번만', (await ownBal()) === 50);
+
+	await setWindow(at(-48), at(-1), at(24 * 7)); // 공개 지남
+	const m1 = await rpcAs(own, 'tree_mine');
+	check('★ 공개 뒤: 주인이 본문을 본다', m1.opened === true && m1.tree.notes[0].body === '메리 크리스마스!', JSON.stringify(m1.tree.notes[0]));
+	check('★ 공개 뒤에도 방문자는 본문을 못 본다', (await rpcAs(a, 'tree_view', token)).notes.every((n) => !('body' in n)));
+	const first = m1.tree.notes[0].id;
+	check('남이 남의 트리 편지를 숨길 수 없다', (await rpcAs(a, 'tree_note_hide', first)) === false);
+	check('★ 주인은 편지를 숨긴다', (await rpcAs(own, 'tree_note_hide', first)) === true && !(await rpcAs(own, 'tree_mine')).tree.notes.some((n) => n.id === first));
+	await expectError('로그인 안 하면 트리를 못 본다', () => rowsAs(null, `select public.tree_mine()`), 'permission denied');
+
+	await setWindow(at(-24 * 10), at(-24 * 5), at(-1));
+	check('★ 끝난 뒤: 트리 닫힘', (await rpcAs(own, 'tree_mine')).active === false && (await add(a, token, 'ball', '늦었다')).status === 'closed' && (await rpcAs(a, 'tree_view', token)).status === 'closed');
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

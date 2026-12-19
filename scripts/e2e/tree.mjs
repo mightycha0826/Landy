@@ -1,0 +1,127 @@
+import { ROOT, CHROME, OUT } from './_env.mjs';
+import { spawn, stopProcess } from './_process.mjs';
+import { chromium } from 'playwright-core';
+// 내 트리에 편지를 달아줘 (Phase 113) — 트리 만들기 · 공개 전 잠금 · 공개 뒤 읽기 · 친구 트리에 달기.
+const PORT = 5189;
+const BASE = `http://localhost:${PORT}`;
+const env = { ...process.env, PUBLIC_SUPABASE_URL: 'https://fake-proj.supabase.co', PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_testtesttesttesttest' };
+const vite = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+let out = ''; vite.stdout.on('data', (d) => (out += d));
+for (let i = 0; i < 120 && !out.includes('ready'); i++) await new Promise((r) => setTimeout(r, 500));
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const now = Math.floor(Date.now() / 1000);
+const uid = '3f1c2b4a-1111-4222-8333-944455556666';
+const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, role: 'authenticated', aud: 'authenticated', exp: now + 36000, iat: now, email: 'x@cnsa.hs.kr' })}.sig`;
+const session = { access_token: jwt, token_type: 'bearer', expires_in: 36000, expires_at: now + 36000, refresh_token: 'rt',
+	user: { id: uid, aud: 'authenticated', role: 'authenticated', email: '29999@cnsa.hs.kr', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } };
+const iso = (s = 0) => new Date(Date.now() + s * 1000).toISOString();
+
+let pass = 0, fail = 0;
+const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : '  ' + d}`); };
+const browser = await chromium.launch({ executablePath: CHROME });
+
+const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const notes = (n, body) => Array.from({ length: n }, (_, i) => ({ id: i + 1, alias: ['말랑수달', '새벽펭귄', '노란자몽'][i % 3], ornament: ['ball', 'bell', 'star', 'gift', 'candy', 'sock', 'glass'][i % 7], at: iso(-i * 60), body: body ? `편지 ${i + 1}번이에요. 메리 크리스마스!` : null }));
+
+async function open(state, path) {
+	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	const calls = [];
+	let mine = state.mine;
+	await ctx.route('https://fake-proj.supabase.co/**', async (route) => {
+		const req = route.request(); const p = new URL(req.url()).pathname;
+		const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+		const rpc = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : null;
+		if (rpc) calls.push({ rpc, args: req.postDataJSON() });
+		if (p === '/auth/v1/token') return json(session);
+		if (p.startsWith('/auth/v1/')) return json({});
+		if (rpc === 'my_account') return json({ has_password: true, name: '김보냄', grade: 1, name_source: 'roster' });
+		if (rpc === 'tree_mine') return json(mine);
+		if (rpc === 'tree_save') { mine = { ...mine, tree: { token: TOKEN, skin: req.postDataJSON().p_skin, notes: [] } }; return json({ status: 'ok', token: TOKEN }); }
+		if (rpc === 'tree_note_hide') return json(true);
+		if (rpc === 'tree_view') return json(state.view);
+		if (rpc === 'tree_note_add') return json(state.add ?? { status: 'ok', cookies: 0 });
+		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
+		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
+		if (rpc === 'my_achievements') return json({ items: [], featured: [], chosen: [] });
+		if (p === '/rest/v1/profiles') return json({ id: uid, nickname: '푸른고래', bio: '', interests: ['음악'], mbti: 'INFP', gender: 'm', want: 'f', status: 'active', suspended_until: null, verified: true, onboarded: true, allow_rematch: true, letters_open: true, manner_temp: 36.5, featured_badges: [] });
+		if (p === '/rest/v1/app_settings') return json({ is_open: true, notice: '', room_minutes: 5, msg_max_len: 500, max_open_rooms: 5 });
+		if (rpc === 'heartbeat') return json({ server_now: iso() });
+		if (rpc) return json(null);
+		return json([]);
+	});
+	await ctx.addInitScript((s) => { try { localStorage.setItem('push-asked-v1', '1'); localStorage.setItem('sb-fake-proj-auth-token', JSON.stringify(s)); } catch {} }, session);
+	const page = await ctx.newPage();
+	await page.goto(BASE + path);
+	await page.waitForTimeout(2500);
+	return { ctx, page, calls };
+}
+const has = (page, t) => page.getByText(t).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
+
+try {
+	console.log('[트리] 처음 — 만들기');
+	{
+		const { ctx, page, calls } = await open({ mine: { active: true, tree: null, open_at: iso(3 * 86400) } }, '/tree');
+		check('★ "내 트리 만들기" · 모양 3종', (await has(page, '내 트리 만들기')) && (await page.getByRole('radio').count()) === 3);
+		await page.getByRole('radio', { name: /별밤/ }).click();
+		await page.getByRole('button', { name: '이 모양으로 만들기' }).click();
+		check('★ 만들면 "편지 0개가 도착했어요"', await has(page, '개가 도착했어요'));
+		check('고른 모양으로 저장', calls.some((c) => c.rpc === 'tree_save' && c.args?.p_skin === 'night'));
+		check('링크 보내기 단추', (await page.getByRole('button', { name: '내 트리 링크 보내기' }).count()) === 1);
+		await ctx.close();
+	}
+	console.log('[트리] 공개 전');
+	{
+		const { ctx, page } = await open({ mine: { active: true, opened: false, open_at: iso(3 * 86400), tree: { token: TOKEN, skin: 'snow', notes: notes(14, false) } } }, '/tree');
+		check('★ 편지 14개 · D-3', (await has(page, '14')) && (await has(page, 'D-3')));
+		check('한 쪽에 장식 12개 · 쪽 넘기기', (await page.locator('.orn').count()) === 2 && (await page.getByText('2 / 2').count()) === 1, String(await page.locator('.orn').count()));
+		await page.screenshot({ path: `${OUT}/tree-mine-locked.png` });
+		await page.locator('.orn').first().click();
+		check('★ 공개 전엔 장식을 눌러도 안 열린다', (await has(page, '크리스마스에 열어 볼 수 있어요')) && (await page.locator('.body').count()) === 0);
+		await ctx.close();
+	}
+	console.log('[트리] 공개 뒤');
+	{
+		const { ctx, page, calls } = await open({ mine: { active: true, opened: true, open_at: iso(-3600), tree: { token: TOKEN, skin: 'pine', notes: notes(5, true) } } }, '/tree');
+		await page.locator('.orn').first().click();
+		check('★ 장식을 누르면 편지 · 익명 이름', (await has(page, '편지 1번이에요')) && (await has(page, '익명 · 말랑수달')));
+		await page.getByRole('button', { name: '이 편지 숨기기' }).click();
+		await page.waitForTimeout(500);
+		check('숨기면 장식이 하나 줄어든다', (await page.locator('.orn').count()) === 4 && calls.some((c) => c.rpc === 'tree_note_hide' && c.args?.p_id === 1));
+		await ctx.close();
+	}
+	console.log('[트리] 친구 트리');
+	{
+		const view = { status: 'ok', own: false, owner: '노란자몽', skin: 'pine', open_at: iso(3 * 86400), cookies: 5, today: 1, notes: notes(3, false).map(({ alias, ornament }) => ({ alias, ornament })) };
+		const { ctx, page, calls } = await open({ mine: { active: false }, view }, `/t/${TOKEN}`);
+		check('★ "노란자몽님의 트리" · 장식 3개', (await has(page, '노란자몽님의 트리')) && (await page.locator('.orn').count()) === 3);
+		check('오늘 2통 더', await has(page, '2통 더'));
+		await page.getByRole('button', { name: '편지 달기' }).click();
+		check('장식 7종 (무료 · 20쿠키)', (await page.getByRole('radio').count()) === 7 && (await page.getByText('20쿠키').count()) === 3);
+		await page.getByRole('radio', { name: /금종/ }).click();
+		await page.getByRole('textbox', { name: '편지' }).fill('메리 크리스마스! 올해 고마웠어');
+		await page.screenshot({ path: `${OUT}/tree-visit-write.png` });
+		await page.getByRole('button', { name: '달기', exact: true }).click();
+		check('★ 달기 → 서버에 장식 · 본문', await page.waitForFunction(() => true).then(() => calls.some((c) => c.rpc === 'tree_note_add' && c.args?.p_ornament === 'bell' && c.args?.p_body.includes('메리'))));
+		check('달았다는 알림', await has(page, '편지를 달았어요'));
+		await ctx.close();
+	}
+	console.log('[트리] 하루 3통 다 씀');
+	{
+		const view = { status: 'ok', own: false, owner: '노란자몽', skin: 'pine', open_at: iso(3 * 86400), cookies: 0, today: 3, notes: [] };
+		const { ctx, page } = await open({ mine: { active: false }, view }, `/t/${TOKEN}`);
+		check('3통 다 달면 달기 단추 대신 안내', (await has(page, '3통을 다 달았어요')) && (await page.getByRole('button', { name: '편지 달기' }).count()) === 0);
+		await ctx.close();
+	}
+	console.log('[트리] 없는 트리');
+	{
+		const { ctx, page } = await open({ mine: { active: false }, view: { status: 'not_found' } }, `/t/${TOKEN}`);
+		check('없는 트리 안내', await has(page, '트리를 찾지 못했어요'));
+		await ctx.close();
+	}
+} finally {
+	await browser.close();
+	stopProcess(vite);
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

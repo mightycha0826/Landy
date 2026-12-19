@@ -71,6 +71,17 @@
 {/snippet}
 
 {#if m?.active}
+	<!-- 내 트리 (Phase 113) — 미션과 같은 기간이라 따로 묻지 않는다 -->
+	<div class="g-card mission">
+		<a class="g-row" href="/tree">
+			<span class="ico" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none"><path d="M12 3l4 6h-2.5l3.5 5h-2.5l3.5 5H6l3.5-5H7l3.5-5H8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /><path d="M12 19v2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+			</span>
+			<span class="label">내 트리{#if m.preview}<span class="pv">미리 보기</span>{/if}</span>
+			<span class="count">편지 받기 · 달기</span>
+			<svg class="g-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		</a>
+	</div>
 	<div class="g-card mission">
 		<button class="g-row" onclick={() => (open = true)}>
 			<span class="ico" aria-hidden="true">

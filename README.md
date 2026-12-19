@@ -974,6 +974,14 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       트리 공개 날(`xmas_open_at` 의 한국 날짜) 출석 +100, 기간에 가입한 학생 가입 선물 +50. 진행은 기존 기록을 세어 알고(`private.mission_count`, 새 표 없음),
       받기는 `mission_claim` — 원장의 (이유, 날짜:미션) 한 줄이라 두 번 못 받는다. 프로필을 열 때 `my_missions` 한 번, 받은 뒤엔 다시 묻지 않는다.
       실DB 미반영 (`supabase/migrations/20261220130000_xmas_missions_phase110.sql`). 스키마 테스트 [Phase 110] · 화면 missions.
+- [ ] **Phase 113 — 내 트리에 편지를 달아줘** ([계획](docs/christmas-2026/PLAN.md) 2번) —
+      이벤트 기간에 프로필 › "내 트리"(`/tree`)에서 모양 3종 중 골라 트리를 만들고 링크(`/t/토큰`)를 보낸다. 친구는 그 링크나,
+      내 트리 화면에 링크를 붙여 넣어 친구 트리(`/t/토큰`)를 열고 장식(기본 4종 무료 · 고급 3종 20쿠키)을 골라 300자 익명 편지를 단다 — 한 트리에 하루 3통.
+      트리 공개 시각(12/25 00:00) 전에는 주인도 본문을 못 본다(서버가 빼고 준다), 방문자는 언제나 장식 · 익명 이름만. 공개 뒤 주인은 장식을 눌러 읽고 숨길 수 있다.
+      편지 10통이 되면 주인에게 50쿠키(한 번). 본문은 규칙 필터(신상정보 · 금칙어), 주인이 차단한 사람의 편지는 달린 것처럼 보이고 버린다.
+      표 `private.trees` · `private.tree_notes`, RPC `tree_mine` · `tree_save` · `tree_view` · `tree_note_add` · `tree_note_hide` (개발자 서버 미리 보기 `p_preview`).
+      ★ 남은 것(12/25 전): 트리 편지 AI 검토 · 신고, 공개 알림(푸시), "고마워요".
+      실DB 미반영 (`supabase/migrations/20261220160000_xmas_tree_phase113.sql`). 스키마 테스트 [Phase 113] · 화면 tree.
 - [ ] **Phase 118 — 개발자 서버: 서버 점검 중에도 관리자 · 개발자는 그대로** —
       주소 둘, DB 하나. 본 서버 Worker `cnsatinder` 옆에 개발자 서버 Worker `cnsatinder-dev`(`wrangler.jsonc` 의 `env.dev`, 변수 `PUBLIC_DEV_SERVER=1`, cron 없음).
       점검이 막는 곳(매칭 · 편지 · AI 대화 · 연락해보기)은 `private.in_maintenance()` 를 보는데, 이제 로그인한 사람이 관리자 · 개발자면 막지 않는다
