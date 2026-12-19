@@ -22,5 +22,15 @@ export const actions: Actions = {
 		await adminRpc('admin_remove_dm', { p_thread: r.letter_id, p_staff: staff, p_report: r.id });
 		if (r.status !== 'actioned') await setReportStatus('letter', r.id, 'actioned', '편지 내림', staff);
 		return { done: '편지 내림' };
+	},
+
+	/** 트리 편지 내리기 · 다시 보이기 (Phase 120) — 그 편지 한 통 */
+	treeNote: async ({ params, locals, request }) => {
+		const { report: r } = await detail(params.id);
+		const removed = (await request.formData()).get('removed') === '1';
+		const staff = locals.staff!.id;
+		await adminRpc('admin_tree_note_set', { p_staff: staff, p_note: r.letter_id, p_report: r.id, p_removed: removed });
+		if (removed && r.status !== 'actioned') await setReportStatus('letter', r.id, 'actioned', '트리 편지 내림', staff);
+		return { done: removed ? '트리 편지 내림' : '트리 편지 다시 보임' };
 	}
 };

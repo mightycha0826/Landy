@@ -4323,12 +4323,71 @@ console.log('\n[Phase 113] 내 트리에 편지를 달아줘');
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 120] 트리 편지 안전 — AI 검토 · 주인 신고 · 운영진 내리기');
+{
+	await db.exec(readFileSync(here + 'migrations/20261220170000_tree_safety_phase120.sql', 'utf8')); // 앞 검사가 다시 실행한 옛 마이그레이션이 mod_* 를 되돌렸다
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until, ai_moderation, ai_mod_daily_cap, letter_auto_suspend_reports from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	await setWindow(at(-48), at(-1), at(24 * 7)); // 공개 지남 — 주인이 본문을 본다
+	await db.query(`update public.app_settings set ai_moderation = true, ai_mod_daily_cap = 100000, letter_auto_suspend_reports = 3`);
+	await db.query(`update private.mod_queue set status = 'done' where status in ('pending','working')`);
+	const [o1, o2, o3, bad, nice] = [await person('f', 'm'), await person('m', 'f'), await person('f', 'm'), await person('m', 'f'), await person('f', 'm')];
+	const tok = {};
+	for (const o of [o1, o2, o3]) tok[o] = (await rpcAs(o, 'tree_save', 'pine')).token;
+	const notesOf = async (o) => (await rpcAs(o, 'tree_mine')).tree.notes;
+
+	await rpcAs(bad, 'tree_note_add', tok[o1], 'ball', '너 진짜 싫어');
+	const q = await one(`select * from private.mod_queue where kind = 'tree' order by id desc limit 1`);
+	check('★ 트리 편지가 AI 검토 대기열에 (kind tree)', !!q && q.status === 'pending');
+	const got = await svc('mod_claim', 10);
+	const item = got.find((x) => x.kind === 'tree');
+	check('★ AI 가 가져갈 때 본문 · 앞뒤 대화 없음', item?.text === '너 진짜 싫어' && Array.isArray(item.context) && item.context.length === 0, JSON.stringify(item));
+	for (const x of got.filter((x) => x !== item)) await svc('mod_verdict', x.id, false, 'none', '');
+	await svc('mod_verdict', item.id, true, 'harassment', '괴롭힘');
+	const auto = await one(`select * from private.letter_reports where target_type = 'tree' and source = 'auto' order by created_at desc limit 1`);
+	check('★ AI 가 걸면 자동 신고 (트리 편지 · 작성자)', auto?.reported_id === bad && auto.reason === 'harassment' && auto.reporter_id === null);
+	check('★ 걸린 편지는 바로 내려가 트리에서 사라진다', (await notesOf(o1)).length === 0 && (await rpcAs(nice, 'tree_view', tok[o1])).notes.length === 0);
+	const det = await svc('admin_letter_report', auto.id);
+	check('운영 화면: 사본 · 내려짐 표시', det.evidence.length === 1 && det.evidence[0].kind === 'tree' && det.evidence[0].body === '너 진짜 싫어' && det.target.note_removed === true, JSON.stringify(det.target));
+	check('★ 운영진이 다시 보이게', (await svc('admin_tree_note_set', adm, auto.letter_id, auto.id, false)) === true && (await notesOf(o1)).length === 1
+		&& !!(await one(`select 1 x from private.audit_log where action = 'restore_tree_note' and report_id = $1`, [auto.id])));
+	check('운영진이 다시 내리기', (await svc('admin_tree_note_set', adm, auto.letter_id, auto.id, true)) === true && (await notesOf(o1)).length === 0);
+	await expectError('학생은 운영진 내리기를 못 부른다', () => rowsAs(o1, `select public.admin_tree_note_set($1, 1, null, true)`, [o1]), 'permission denied');
+
+	await rpcAs(nice, 'tree_note_add', tok[o1], 'bell', '메리 크리스마스');
+	const okNote = (await notesOf(o1))[0];
+	check('괜찮은 편지는 그대로 보인다', okNote.body === '메리 크리스마스');
+
+	for (const o of [o1, o2, o3]) await rpcAs(bad, 'tree_note_add', tok[o], 'sock', '바보');
+	const badNote = async (o) => (await notesOf(o)).find((n) => n.body === '바보');
+	const b1 = await badNote(o1);
+	await expectError('없는 사유는 안 된다', () => rpcAs(o1, 'tree_note_report', b1.id, 'catfish', ''), 'invalid_reason');
+	check('남의 트리 편지는 신고 못 한다', (await rpcAs(o2, 'tree_note_report', b1.id, 'harassment', '')).status === 'not_found');
+	const r1 = await rpcAs(o1, 'tree_note_report', b1.id, 'harassment', '욕해요');
+	check('★ 주인 신고 → 내 트리에서 숨김 · 보낸 사람 차단', r1.status === 'ok' && !(await notesOf(o1)).some((n) => n.id === b1.id)
+		&& !!(await one('select 1 x from public.blocks where blocker_id = $1 and blocked_id = $2', [o1, bad])));
+	const ur = await one(`select * from private.letter_reports where target_type = 'tree' and letter_id = $1 and reporter_id = $2`, [b1.id, o1]);
+	check('신고함에 사본과 함께', ur?.reported_id === bad && ur.note === '욕해요' && (await one('select count(*)::int n from private.letter_report_evidence where report_id = $1', [ur.id])).n === 1);
+	check('같은 편지 두 번 신고는 already', (await rpcAs(o1, 'tree_note_report', b1.id, 'harassment', '')).status === 'already');
+	check('차단당한 뒤 그 트리에 단 편지는 버려진다', (await rpcAs(bad, 'tree_note_add', tok[o1], 'ball', '또')).status === 'ok' && !(await notesOf(o1)).some((n) => n.body === '또'));
+	await rpcAs(o2, 'tree_note_report', (await badNote(o2)).id, 'harassment', '');
+	check('신고자 둘이면 아직 정지 아님', (await one('select status from public.profiles where id = $1', [bad])).status === 'active');
+	await rpcAs(o3, 'tree_note_report', (await badNote(o3)).id, 'hate', '');
+	check('★ 서로 다른 신고자 3명 → 자동 정지', (await one('select status from public.profiles where id = $1', [bad])).status === 'suspended');
+
+	await db.query(`update public.profiles set status = 'active' where id = $1`, [bad]);
+	await db.query(`update public.app_settings set ai_moderation = $1, ai_mod_daily_cap = $2, letter_auto_suspend_reports = $3`, [s0.ai_moderation, s0.ai_mod_daily_cap, s0.letter_auto_suspend_reports]);
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

@@ -6,15 +6,16 @@
 		reason = $bindable(null),
 		note = $bindable(''),
 		title,
-		intro
-	}: { reason?: ReportReason | null; note?: string; title: string; intro: string } = $props();
+		intro,
+		omit = []
+	}: { reason?: ReportReason | null; note?: string; title: string; intro: string; omit?: ReportReason[] } = $props();
 </script>
 
 <div class="report">
 	<h3>{title}</h3>
 	<p class="warn left">{intro}</p>
 	<div class="reasons" role="group" aria-label="신고 사유">
-		{#each REPORT_REASONS as r (r.v)}
+		{#each REPORT_REASONS.filter((x) => !omit.includes(x.v)) as r (r.v)}
 			<button class="reason" class:on={reason === r.v} aria-pressed={reason === r.v} onclick={() => (reason = r.v)}>{r.label}</button>
 		{/each}
 	</div>

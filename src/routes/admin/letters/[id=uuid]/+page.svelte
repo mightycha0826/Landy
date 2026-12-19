@@ -18,11 +18,14 @@
 
 	const KIND: Record<string, string> = {
 		dm_sender: '보낸 사람 (받는 사람에게는 익명)',
-		dm_recipient: '받는 사람'
+		dm_recipient: '받는 사람',
+		tree: '트리에 단 사람 (트리 주인에게는 익명)'
 	};
+	const tree = $derived(r.target_type === 'tree');
 	const live = $derived(d.target.thread_status != null && d.target.thread_status !== 'removed');
 
 	const askRemove = confirmed(() => '이 편지를 내릴까요? 보낸 사람 · 받는 사람 모두에게서 사라지고, 기록이 남습니다.');
+	const askTree = confirmed(() => '이 트리 편지의 상태를 바꿀까요? 기록이 남습니다.');
 </script>
 
 <ReportHeader
@@ -49,6 +52,7 @@
 				{/each}
 			</div>
 			<p class="a-hint">
+				{#if tree}트리 편지: 트리 주인에게는 이 익명 이름으로만 보였습니다. 쓴 사람이 누구인지는 아래 신원 확인(관리자, 기록 남음)으로 봅니다.<br />{/if}
 				이름 편지: 보낸 사람은 받는 사람에게 이 익명 이름으로만 보였습니다. 받는 사람 이름은 학교 명단 이름입니다.
 				보낸 사람이 누구인지는 아래 신원 확인(관리자, 기록 남음)으로 봅니다.
 			</p>
@@ -58,6 +62,13 @@
 	<aside class="a-aside">
 		<section class="a-card">
 			<h2 class="a-h2">글 상태</h2>
+			{#if tree}
+				<p class="now">{#if d.target.note_removed}<span class="muted">내려짐 (AI · 운영진)</span>{:else}<b>트리에 보이는 중</b>{/if}</p>
+				<form method="POST" action="?/treeNote" use:enhance={askTree}>
+					<input type="hidden" name="removed" value={d.target.note_removed ? '0' : '1'} />
+					<button class="btn {d.target.note_removed ? '' : 'a-danger-btn'}">{d.target.note_removed ? '다시 보이기' : '트리 편지 내리기'}</button>
+				</form>
+			{:else}
 			<p class="now">
 				{#if live}<b>{d.target.thread_status === 'open' ? '주고받는 중' : '끝남 (둘에게 보이는 중)'}</b>
 				{:else}<span class="muted">내려짐 (운영진 조치)</span>{/if}
@@ -66,6 +77,7 @@
 				<form method="POST" action="?/remove" use:enhance={askRemove}>
 					<button class="btn a-danger-btn">편지 내리기</button>
 				</form>
+			{/if}
 			{/if}
 		</section>
 

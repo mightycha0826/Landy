@@ -980,8 +980,13 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       트리 공개 시각(12/25 00:00) 전에는 주인도 본문을 못 본다(서버가 빼고 준다), 방문자는 언제나 장식 · 익명 이름만. 공개 뒤 주인은 장식을 눌러 읽고 숨길 수 있다.
       편지 10통이 되면 주인에게 50쿠키(한 번). 본문은 규칙 필터(신상정보 · 금칙어), 주인이 차단한 사람의 편지는 달린 것처럼 보이고 버린다.
       표 `private.trees` · `private.tree_notes`, RPC `tree_mine` · `tree_save` · `tree_view` · `tree_note_add` · `tree_note_hide` (개발자 서버 미리 보기 `p_preview`).
-      ★ 남은 것(12/25 전): 트리 편지 AI 검토 · 신고, 공개 알림(푸시), "고마워요".
+      ★ 남은 것(12/25 전): 공개 알림(푸시), "고마워요". (AI 검토 · 신고는 Phase 120)
       실DB 미반영 (`supabase/migrations/20261220160000_xmas_tree_phase113.sql`). 스키마 테스트 [Phase 113] · 화면 tree.
+- [ ] **Phase 120 — 트리 편지 안전: AI 검토 · 주인 신고 · 운영진 내리기** —
+      트리 편지도 AI 검토 대기열(`mod_queue` kind `tree`, `ai_moderation` 이 켜져 있을 때)에 들어가고, AI 가 걸면 자동 신고 + 바로 내림(`tree_notes.removed`) — 12/25 에 열리기 전에 걸러진다.
+      트리 주인은 공개 뒤 받은 편지를 신고한다(`tree_note_report`, 넷카마 사유 없음) — 그 편지는 숨고 보낸 사람은 차단, 자동 정지는 편지 신고와 같이 센다.
+      운영 콘솔 편지 신고 화면에 "트리 편지"로 보이고 내리기 · 다시 보이기(`admin_tree_note_set`, 기록 남음).
+      실DB 미반영 (`supabase/migrations/20261220170000_tree_safety_phase120.sql`, Phase 113 다음에). 스키마 테스트 [Phase 120] · 화면 tree · admin-ai.
 - [ ] **Phase 118 — 개발자 서버: 서버 점검 중에도 관리자 · 개발자는 그대로** —
       주소 둘, DB 하나. 본 서버 Worker `cnsatinder` 옆에 개발자 서버 Worker `cnsatinder-dev`(`wrangler.jsonc` 의 `env.dev`, 변수 `PUBLIC_DEV_SERVER=1`, cron 없음).
       점검이 막는 곳(매칭 · 편지 · AI 대화 · 연락해보기)은 `private.in_maintenance()` 를 보는데, 이제 로그인한 사람이 관리자 · 개발자면 막지 않는다

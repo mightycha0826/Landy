@@ -51,6 +51,9 @@ export const viewTree = (token: string) => rpc<TreeView>('tree_view', { p_token:
 export const addNote = (token: string, ornament: string, body: string) =>
 	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add', { p_token: token, p_ornament: ornament, p_body: body, ...pv });
 export const hideNote = (id: number) => rpc<boolean>('tree_note_hide', { p_id: id });
+/** 받은 트리 편지 신고 (Phase 120) — 그 편지는 숨고 보낸 사람은 차단된다 */
+export const reportNote = (id: number, reason: string, note: string) =>
+	rpc<{ status: 'ok' | 'already' | 'not_found' }>('tree_note_report', { p_id: id, p_reason: reason, p_note: note });
 
 export const treeLink = (origin: string, token: string) => `${origin}/t/${token}`;
 /** 붙여 넣은 링크 · 글에서 트리 토큰을 찾는다 */

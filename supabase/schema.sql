@@ -2009,7 +2009,9 @@ begin
                     'ord', e.ord, 'kind', e.kind, 'alias', e.alias, 'body', e.body, 'sent_at', e.sent_at)
                     order by e.ord), '[]'::jsonb)
                    from private.letter_report_evidence e where e.report_id = p_id),
-    'target', jsonb_build_object('thread_status', (select status from private.dm_threads where id = r.letter_id)),
+    'target', case when r.target_type = 'tree'
+                   then jsonb_build_object('note_removed', (select n.removed from private.tree_notes n where n.id = r.letter_id))
+                   else jsonb_build_object('thread_status', (select status from private.dm_threads where id = r.letter_id)) end,
     'reported', (select jsonb_build_object('status', p.status, 'strikes', p.strikes,
                         'suspended_until', p.suspended_until, 'created_at', p.created_at)
                    from public.profiles p where p.id = r.reported_id),
@@ -2862,6 +2864,8 @@ begin
   if tg_table_name = 'messages' then
     if new.sender_seat = 0 then return null; end if;
     insert into private.mod_queue (kind, ref_id) values ('message', new.id) on conflict do nothing;
+  elsif tg_table_name = 'tree_notes' then  -- 트리 편지 (Phase 120)
+    insert into private.mod_queue (kind, ref_id) values ('tree', new.id) on conflict do nothing;
   else
     insert into private.mod_queue (kind, ref_id) values ('dm', new.id) on conflict do nothing;
   end if;
@@ -2920,6 +2924,7 @@ begin
      and not case q.kind
        when 'message' then exists (select 1 from public.messages m where m.id = q.ref_id)
        when 'dm'      then exists (select 1 from private.dm_msgs d where d.id = q.ref_id and d.status = 'visible')
+       when 'tree'    then exists (select 1 from private.tree_notes n where n.id = q.ref_id and not n.removed)
        else false end;   -- 옛 공개 편지 · 댓글 (Phase 85 에서 걷어냄)
 
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'kind', q.kind, 'text', x.body, 'context', x.ctx)
@@ -2943,6 +2948,9 @@ begin
                        where e2.thread_id = d.thread_id and e2.id < d.id and e2.status = 'visible'
                        order by e2.id desc limit 4) e)
         from private.dm_msgs d where q.kind = 'dm' and d.id = q.ref_id
+      union all
+      -- 트리 편지 (Phase 120) — 앞뒤 대화가 없다
+      select n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
     ) x
    where q.status = 'working' and q.claimed_at = now();
   return v_out;
@@ -3008,6 +3016,7 @@ begin
   if coalesce(p_flag, false) then
     if q.kind = 'message' then perform private.auto_report_message(q.ref_id, v_cat, p_reason);
     elsif q.kind = 'dm' then perform private.auto_report_dm(q.ref_id, v_cat, p_reason);
+    elsif q.kind = 'tree' then perform private.auto_report_tree(q.ref_id, v_cat, p_reason);
     end if;
   end if;
   return jsonb_build_object('status', 'ok', 'flagged', coalesce(p_flag, false));
@@ -3346,7 +3355,7 @@ create trigger dm_msgs_rule_check before insert on private.dm_msgs
 
 -- AI 검토 대기열에 'dm'
 alter table private.mod_queue drop constraint if exists mod_queue_kind_check;
-alter table private.mod_queue add constraint mod_queue_kind_check check (kind in ('message','letter','comment','dm'));
+alter table private.mod_queue add constraint mod_queue_kind_check check (kind in ('message','letter','comment','dm','tree'));
 
 
 revoke all on function public.mod_enqueue() from public, anon, authenticated;
@@ -3581,7 +3590,7 @@ $fn$;
 
 -- ── 신고 — 편지 신고함(letter_reports)에 target_type 'dm' 으로. letter_id = 편지 줄기 id, comment_id = 신고한 말 id
 alter table private.letter_reports drop constraint if exists letter_reports_target_type_check;
-alter table private.letter_reports add constraint letter_reports_target_type_check check (target_type in ('letter','comment','dm'));
+alter table private.letter_reports add constraint letter_reports_target_type_check check (target_type in ('letter','comment','dm','tree'));
 drop index if exists private.letter_reports_once_letter;
 create unique index if not exists letter_reports_once_letter
   on private.letter_reports (target_type, letter_id, reporter_id) where comment_id is null;
@@ -8534,6 +8543,8 @@ create table if not exists private.tree_notes (
   hidden     boolean not null default false,
   created_at timestamptz not null default now()
 );
+-- 운영진 · AI 가 내린 편지 (Phase 120) — 주인이 숨긴 것(hidden)과 따로
+alter table private.tree_notes add column if not exists removed boolean not null default false;
 create index if not exists tree_notes_owner on private.tree_notes (owner_id, id);
 create index if not exists tree_notes_sender on private.tree_notes (sender_id, owner_id, created_at);
 alter table private.tree_notes enable row level security;
@@ -8569,7 +8580,7 @@ begin
     'tree', jsonb_build_object('token', t.token, 'skin', t.skin,
       'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'alias', n.alias, 'ornament', n.ornament, 'at', n.created_at,
                                   'body', case when v_open then n.body end) order by n.id)
-                           from (select * from private.tree_notes where owner_id = me and not hidden order by id limit 500) n), '[]'::jsonb)));
+                           from (select * from private.tree_notes where owner_id = me and not hidden and not removed order by id limit 500) n), '[]'::jsonb)));
 end
 $fn$;
 
@@ -8608,7 +8619,7 @@ begin
     'cookies', (select p.cookies from public.profiles p where p.id = me),
     'today', (select count(*) from private.tree_notes n where n.owner_id = t.owner_id and n.sender_id = me and n.created_at >= v_day),
     'notes', coalesce((select jsonb_agg(jsonb_build_object('alias', n.alias, 'ornament', n.ornament) order by n.id)
-                         from (select * from private.tree_notes where owner_id = t.owner_id and not hidden order by id limit 500) n), '[]'::jsonb));
+                         from (select * from private.tree_notes where owner_id = t.owner_id and not hidden and not removed order by id limit 500) n), '[]'::jsonb));
 end
 $fn$;
 
@@ -8677,4 +8688,103 @@ revoke all on function public.tree_mine(boolean), public.tree_save(text, boolean
   public.tree_note_add(uuid, text, text, boolean), public.tree_note_hide(bigint) from public, anon;
 grant execute on function public.tree_mine(boolean), public.tree_save(text, boolean), public.tree_view(uuid, boolean),
   public.tree_note_add(uuid, text, text, boolean), public.tree_note_hide(bigint) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 120 — 트리 편지 안전: AI 검토 · 주인 신고 · 운영진 내리기
+--
+--  · 트리 편지도 채팅 · 이름 편지와 같은 AI 검토 대기열(mod_queue, kind 'tree')에 들어간다 (ai_moderation 이 켜져 있을 때).
+--    AI 가 걸면 자동 신고(편지 신고함, target_type 'tree')하고 그 편지를 바로 내린다(removed) — 트리가 12/25 에 열리기 전에 걸러지게.
+--    운영진이 신고를 보고 다시 보이게 할 수 있다.
+--  · 트리 주인은 받은 편지를 신고한다 (tree_note_report) — 신고하면 그 편지는 내 트리에서 숨고, 보낸 사람을 차단한다.
+--    자동 정지는 편지 신고와 같이 센다 (30일 안 서로 다른 신고자 letter_auto_suspend_reports 명).
+--  · 운영 콘솔 편지 신고 화면에서 "트리 편지" 로 보이고, 내리기 · 다시 보이기 (admin_tree_note_set).
+--  (mod_enqueue · mod_claim · mod_verdict · admin_letter_report · 제약 두 개 · tree_mine · tree_view 는 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261220170000_tree_safety_phase120.sql 을 실행한다 (여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+drop trigger if exists tree_notes_mod_enqueue on private.tree_notes;
+create trigger tree_notes_mod_enqueue after insert on private.tree_notes
+  for each row execute function public.mod_enqueue();
+
+-- 신고 시점 사본 — 그 편지 한 통
+create or replace function private.tree_copy_evidence(p_report uuid, p_note bigint)
+returns void language sql security definer set search_path = '' as $fn$
+  insert into private.letter_report_evidence (report_id, ord, kind, alias, body, sent_at)
+  select p_report, 1, 'tree', n.alias, n.body, n.created_at from private.tree_notes n where n.id = p_note
+  on conflict do nothing;
+$fn$;
+
+-- AI 가 걸어 낸 트리 편지 — 자동 신고 + 바로 내림 (편지 하나에 자동 신고 하나)
+create or replace function private.auto_report_tree(p_note bigint, p_reason text, p_why text)
+returns void language plpgsql security definer set search_path = '' as $fn$
+declare n private.tree_notes%rowtype; v_report uuid;
+begin
+  select * into n from private.tree_notes where id = p_note;
+  if not found or n.sender_id is null then return; end if;
+  update private.tree_notes set removed = true where id = p_note;
+  if exists (select 1 from private.letter_reports where source = 'auto' and target_type = 'tree' and letter_id = p_note) then return; end if;
+  insert into private.letter_reports (target_type, letter_id, comment_id, reporter_id, reported_id, reason, note, source)
+  values ('tree', p_note, null, null, n.sender_id, p_reason, '[자동 감지] ' || left(coalesce(p_why, ''), 200), 'auto')
+  returning id into v_report;
+  perform private.tree_copy_evidence(v_report, p_note);
+end
+$fn$;
+
+-- 트리 주인이 받은 편지 신고 — ok | already | not_found. 신고하면 숨기고 보낸 사람을 차단한다
+create or replace function public.tree_note_report(p_id bigint, p_reason text, p_note text default '')
+returns jsonb language plpgsql security definer set search_path = '' as $fn$
+declare me uuid := auth.uid(); n private.tree_notes%rowtype; v_report uuid; v_limit int; v_n int;
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  if p_reason is null or p_reason not in ('harassment','sexual','spam','personal_info','hate','impersonation','other') then
+    raise exception 'invalid_reason';
+  end if;
+  select * into n from private.tree_notes where id = p_id and owner_id = me;
+  if not found then return jsonb_build_object('status', 'not_found'); end if;
+  update private.tree_notes set hidden = true where id = p_id;
+  if exists (select 1 from private.letter_reports where target_type = 'tree' and letter_id = p_id and reporter_id = me) then
+    return jsonb_build_object('status', 'already');
+  end if;
+  if n.sender_id is null then return jsonb_build_object('status', 'ok'); end if;  -- 보낸 사람이 탈퇴했다
+  insert into private.letter_reports (target_type, letter_id, comment_id, reporter_id, reported_id, reason, note)
+  values ('tree', p_id, null, me, n.sender_id, p_reason, left(coalesce(p_note, ''), 1000))
+  returning id into v_report;
+  perform private.tree_copy_evidence(v_report, p_id);
+  insert into public.blocks (blocker_id, blocked_id) values (me, n.sender_id) on conflict do nothing;
+
+  -- 자동 정지 — 편지 신고와 같이 센다 (dm_report 와 같은 규칙)
+  select s.letter_auto_suspend_reports into v_limit from public.app_settings s where s.id;
+  select count(distinct reporter_id) into v_n from private.letter_reports
+   where reported_id = n.sender_id and status <> 'dismissed' and created_at > now() - interval '30 days';
+  if v_n >= v_limit then
+    update public.profiles set status = 'suspended' where id = n.sender_id and status = 'active';
+    if found then
+      insert into private.audit_log (staff_id, action, target_user, report_id, detail)
+      values (null, 'auto_suspend_letters', n.sender_id, v_report, jsonb_build_object('distinct_reporters', v_n));
+      perform public.close_room(rm.room_id, 'admin') from public.room_members rm where rm.user_id = n.sender_id and rm.open;
+    end if;
+  end if;
+  return jsonb_build_object('status', 'ok');
+end
+$fn$;
+
+-- 운영진: 트리 편지 내리기 · 다시 보이기 (서버 전용, 기록 남음)
+create or replace function public.admin_tree_note_set(p_staff uuid, p_note bigint, p_report uuid, p_removed boolean)
+returns boolean language plpgsql security definer set search_path = '' as $fn$
+begin
+  perform private.require_staff(p_staff);
+  update private.tree_notes set removed = coalesce(p_removed, true) where id = p_note;
+  if not found then return false; end if;
+  insert into private.audit_log (staff_id, action, report_id, detail)
+  values (p_staff, case when coalesce(p_removed, true) then 'remove_tree_note' else 'restore_tree_note' end, p_report,
+          jsonb_build_object('note', p_note));
+  return true;
+end
+$fn$;
+
+revoke all on function private.tree_copy_evidence(uuid, bigint), private.auto_report_tree(bigint, text, text) from public, anon, authenticated;
+revoke all on function public.tree_note_report(bigint, text, text) from public, anon;
+grant execute on function public.tree_note_report(bigint, text, text) to authenticated;
+revoke all on function public.admin_tree_note_set(uuid, bigint, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.admin_tree_note_set(uuid, bigint, uuid, boolean) to service_role;
 notify pgrst, 'reload schema';

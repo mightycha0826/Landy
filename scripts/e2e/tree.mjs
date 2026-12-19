@@ -39,6 +39,7 @@ async function open(state, path) {
 		if (rpc === 'tree_mine') return json(mine);
 		if (rpc === 'tree_save') { mine = { ...mine, tree: { token: TOKEN, skin: req.postDataJSON().p_skin, notes: [] } }; return json({ status: 'ok', token: TOKEN }); }
 		if (rpc === 'tree_note_hide') return json(true);
+		if (rpc === 'tree_note_report') return json({ status: 'ok' });
 		if (rpc === 'tree_view') return json(state.view);
 		if (rpc === 'tree_note_add') return json(state.add ?? { status: 'ok', cookies: 0 });
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
@@ -88,6 +89,13 @@ try {
 		await page.getByRole('button', { name: '이 편지 숨기기' }).click();
 		await page.waitForTimeout(500);
 		check('숨기면 장식이 하나 줄어든다', (await page.locator('.orn').count()) === 4 && calls.some((c) => c.rpc === 'tree_note_hide' && c.args?.p_id === 1));
+		// 신고 (Phase 120) — 사유를 고르고 신고하면 그 편지는 사라지고 보낸 사람은 차단된다
+		await page.locator('.orn').first().click();
+		await page.getByRole('button', { name: '신고하기' }).click();
+		check('신고 사유 · 넷카마는 없다', (await page.getByRole('button', { name: '욕설·괴롭힘' }).count()) === 1 && (await page.getByRole('button', { name: '넷카마 신고' }).count()) === 0);
+		await page.getByRole('button', { name: '욕설·괴롭힘' }).click();
+		await page.getByRole('button', { name: '신고하기' }).click();
+		check('★ 신고 → 서버에 그 편지 · 사유, 장식이 사라진다', await has(page, '신고했어요') && calls.some((c) => c.rpc === 'tree_note_report' && c.args?.p_id === 2 && c.args?.p_reason === 'harassment') && (await page.locator('.orn').count()) === 3);
 		await ctx.close();
 	}
 	console.log('[트리] 친구 트리');

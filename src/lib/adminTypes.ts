@@ -87,10 +87,10 @@ export const REPORT_TABS = [
 
 // ── 익명편지 신고 (private.letter_reports) ─────────────────────────────
 /** 신고 대상 — 이름 편지(Phase 23, letter_id = 편지 줄기 id). letter · comment 는 걷어낸 옛 공개 편지 (Phase 85) */
-export const TARGET_LABEL: Record<string, string> = { letter: '편지', comment: '댓글', dm: '이름 편지' };
+export const TARGET_LABEL: Record<string, string> = { letter: '편지', comment: '댓글', dm: '이름 편지', tree: '트리 편지' };
 
 export type LetterReportRow = ReportBase & {
-	target_type: 'letter' | 'comment' | 'dm';
+	target_type: 'letter' | 'comment' | 'dm' | 'tree';
 	letter_id: number;
 	comment_id: number | null;
 	/** 신고한 글 앞부분 (증거 사본에서) */
@@ -101,13 +101,13 @@ export type LetterReportDetail = {
 	report: LetterReportRow & Handled;
 	evidence: {
 		ord: number;
-		kind: 'letter' | 'parent' | 'comment' | 'dm_sender' | 'dm_recipient';
+		kind: 'letter' | 'parent' | 'comment' | 'dm_sender' | 'dm_recipient' | 'tree';
 		alias: string | null;
 		body: string;
 		sent_at: string;
 	}[];
-	/** 지금 그 편지 줄기가 아직 떠 있는지 */
-	target: { thread_status?: 'open' | 'closed' | 'removed' | null };
+	/** 지금 그 편지 줄기가 아직 떠 있는지 · 트리 편지(Phase 120)면 내려졌는지 */
+	target: { thread_status?: 'open' | 'closed' | 'removed' | null; note_removed?: boolean | null };
 	reported: { status: string; strikes: number; suspended_until: string | null; created_at: string } | null;
 	history: ReportHistory[];
 	/** 같은 사람이 채팅에서 받은 신고 수 (교차 확인용) */
@@ -302,6 +302,8 @@ export const ACTION_LABEL: Record<string, string> = {
 	grant_badge: '특별 업적 줌',
 	grant_nickname_tickets: '닉네임 변경권 줌',
 	grant_cookies: '쿠키 주기 · 빼기',
+	remove_tree_note: '트리 편지 내리기',
+	restore_tree_note: '트리 편지 다시 보이기',
 	revoke_badge: '특별 업적 거둠',
 	// Phase 50 · 51 — 운영진 관리
 	set_staff: '운영진 지정 · 변경',

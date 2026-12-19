@@ -22,6 +22,9 @@ let settings = { is_open: true, notice: '', room_minutes: 10, extend_minutes: 10
 	xmas_from: '2026-12-21T15:00:00Z', xmas_open_at: '2026-12-24T15:00:00Z', xmas_until: '2026-12-31T14:59:00Z' };
 let terms = ['섹\\s*스', '니\\s*애\\s*미'];
 let dmStatus = 'closed';
+// 트리 편지 신고 (Phase 120) — AI 가 걸어 내린 편지
+const TREEREP = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+let treeRemoved = true;
 let exportRange = null;
 const row = (id, source, reporter) => ({ id, created_at: t, reason: source === 'auto' ? 'self_harm' : 'harassment', note: source === 'auto' ? '[자동 감지] "요즘 사라지고 싶어" — 위기 신호' : '욕했어요', status: 'open', reported_id: A, reporter_id: reporter, source, reported_30d: 1, evidence_count: 2, reported_status: 'active' });
 const RPC = {
@@ -50,7 +53,13 @@ const RPC = {
 		return { job_id: '00000000-0000-4000-8000-000000000001', csv: '', last_id: null, count: 0 };
 	},
 	// 이름 편지 신고 (Phase 23) — letter_id = 편지 줄기 id
-	admin_letter_report: () => ({
+	admin_letter_report: (a) => a?.p_id === TREEREP ? ({
+		report: { id: TREEREP, created_at: t, target_type: 'tree', letter_id: 77, comment_id: null, reason: 'harassment', note: '[자동 감지] 괴롭힘', status: 'open',
+			reported_id: A, reporter_id: null, source: 'auto', handled_by: null, handled_at: null, action_note: null },
+		evidence: [{ ord: 1, kind: 'tree', alias: '말랑수달', body: '너 진짜 싫어', sent_at: t }],
+		target: { note_removed: treeRemoved }, reported: { status: 'active', strikes: 0, suspended_until: null, created_at: t },
+		history: [], chat_reports: 0, reporter_filed: 0, reporter_dismissed: 0
+	}) : ({
 		report: { id: DMREP, created_at: t, target_type: 'dm', letter_id: 42, comment_id: null, reason: 'harassment', note: '누군지 모를 사람이 계속', status: 'open',
 			reported_id: A, reporter_id: B, source: 'user', handled_by: null, handled_at: null, action_note: null },
 		evidence: [{ ord: 1, kind: 'dm_sender', alias: '푸른 우표', body: '너 진짜 별로야', sent_at: t }, { ord: 2, kind: 'dm_recipient', alias: '박받음', body: '누구세요?', sent_at: t }],
@@ -58,6 +67,7 @@ const RPC = {
 		history: [], chat_reports: 0, reporter_filed: 1, reporter_dismissed: 0
 	}),
 	admin_remove_dm: (a) => { calls.push(['remove_dm', a]); dmStatus = 'removed'; return null; },
+	admin_tree_note_set: (a) => { calls.push(['tree_note', a]); treeRemoved = a.p_removed; return true; },
 	admin_set_letter_report: (a) => { calls.push(['letter_status', a]); return null; },
 	admin_get_settings: () => settings,
 	admin_ai_usage: () => ({ mod_checked_today: 12, mod_flagged_today: 2, mod_pending: 3, ai_chats_today: 1, day_start: t }),
@@ -188,6 +198,21 @@ try {
 	check('★ 편지 내리기 → 그 줄기 · 신고 · 운영자 기록으로', rd?.p_thread === 42 && rd?.p_report === DMREP && rd?.p_staff === STAFF, JSON.stringify(rd));
 	check('신고는 조치 완료로', calls.some((c) => c[0] === 'letter_status' && c[1].p_status === 'actioned'));
 	await page.screenshot({ path: `${OUT}/admin-dm-report.png`, fullPage: true });
+
+	console.log('[트리 편지 신고]');
+	await page.goto(U(`/admin/letters/${TREEREP}`));
+	await page.getByText('신고 시점 사본').waitFor();
+	await page.waitForLoadState('networkidle');
+	check('제목: 트리 편지 · 사유', (await page.locator('h1').first().innerText()).includes('트리 편지 · 욕설·괴롭힘'), await page.locator('h1').first().innerText());
+	check('★ 증거: 트리에 단 사람 · 본문', (await page.locator('.m .kind').first().innerText()).includes('트리에 단 사람') && (await page.getByText('너 진짜 싫어').count()) === 1);
+	check('상태: 내려짐 (AI · 운영진)', (await page.locator('.now').innerText()).includes('내려짐'));
+	await page.getByRole('button', { name: '다시 보이기' }).click();
+	await acked('트리 편지 다시 보임').waitFor();
+	const tn = calls.filter((c) => c[0] === 'tree_note').at(-1)?.[1];
+	check('★ 다시 보이기 → 그 편지 · 신고 · 운영자 기록으로', tn?.p_note === 77 && tn?.p_report === TREEREP && tn?.p_removed === false && tn?.p_staff === STAFF, JSON.stringify(tn));
+	await page.getByRole('button', { name: '트리 편지 내리기' }).click();
+	await acked('트리 편지 내림').waitFor();
+	check('다시 내리기', calls.filter((c) => c[0] === 'tree_note').at(-1)?.[1].p_removed === true);
 
 	console.log('[대화 백업 (CSV)]');
 	await page.goto(U('/admin/rooms'));

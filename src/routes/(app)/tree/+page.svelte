@@ -8,8 +8,10 @@
 	import BackButton from '$lib/ui/BackButton.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import XmasTree from '$lib/ui/XmasTree.svelte';
+	import ReportPicker from '$lib/ui/ReportPicker.svelte';
+	import type { ReportReason } from '$lib/chat/types';
 	import { S, errMsg, toast } from '$lib/state.svelte';
-	import { SKINS, dDay, fetchMyTree, hideNote, saveTree, tokenIn, treeLink, type MyTree, type Note, type Skin } from '$lib/tree';
+	import { SKINS, dDay, fetchMyTree, hideNote, reportNote, saveTree, tokenIn, treeLink, type MyTree, type Note, type Skin } from '$lib/tree';
 
 	let data = $state<MyTree | null>(null);
 	let failed = $state(false);
@@ -18,6 +20,9 @@
 	let skinOpen = $state(false);
 	let reading = $state<Note | null>(null);
 	let paste = $state('');
+	let reporting = $state(false);
+	let reason = $state<ReportReason | null>(null);
+	let reportMemo = $state('');
 
 	$effect(() => {
 		fetchMyTree()
@@ -78,6 +83,34 @@
 				reading = null;
 				toast('편지를 숨겼어요');
 			}
+		} catch (e) {
+			toast(errMsg(e));
+		} finally {
+			busy = false;
+		}
+	}
+
+	function closeReading() {
+		if (busy) return;
+		reading = null;
+		reporting = false;
+		reason = null;
+		reportMemo = '';
+	}
+
+	/** 받은 편지 신고 (Phase 120) — 그 편지는 내 트리에서 숨고, 보낸 사람은 차단된다 */
+	async function report() {
+		const n = reading;
+		if (!n?.id || !reason || busy || !tree) return;
+		busy = true;
+		try {
+			const r = await reportNote(n.id, reason, reportMemo);
+			if (r.status !== 'not_found') {
+				tree.notes = tree.notes.filter((x) => x.id !== n.id);
+				busy = false;
+				closeReading();
+				toast('신고했어요. 보낸 사람은 차단돼요');
+			} else toast('편지를 찾지 못했어요');
 		} catch (e) {
 			toast(errMsg(e));
 		} finally {
@@ -154,12 +187,21 @@
 {/if}
 
 {#if reading}
-	<Sheet onclose={() => (reading = null)} label="트리 편지">
-		<div class="sheet">
-			<p class="from">익명 · {reading.alias}</p>
-			<p class="body" data-wrap-free>{reading.body}</p>
-			<button class="btn-ghost" onclick={hide} disabled={busy}>이 편지 숨기기</button>
-		</div>
+	<Sheet onclose={closeReading} label="트리 편지">
+		{#if reporting}
+			<ReportPicker bind:reason bind:note={reportMemo} omit={['catfish']} title="이 편지 신고하기" intro="운영진이 확인해요. 신고하면 이 편지는 내 트리에서 사라지고, 보낸 사람은 차단돼요." />
+			<div class="sheet">
+				<button class="btn" onclick={report} disabled={busy || !reason} aria-busy={busy}>신고하기</button>
+				<button class="btn-ghost" onclick={() => (reporting = false)} disabled={busy}>취소</button>
+			</div>
+		{:else}
+			<div class="sheet">
+				<p class="from">익명 · {reading.alias}</p>
+				<p class="body" data-wrap-free>{reading.body}</p>
+				<button class="btn-ghost" onclick={hide} disabled={busy}>이 편지 숨기기</button>
+				<button class="btn-text report" onclick={() => (reporting = true)} disabled={busy}>신고하기</button>
+			</div>
+		{/if}
 	</Sheet>
 {/if}
 
@@ -253,6 +295,10 @@
 		font-size: 13px;
 		font-weight: 650;
 		color: var(--text-2);
+	}
+	.report {
+		align-self: center;
+		color: var(--danger);
 	}
 	.body {
 		margin: 0;
