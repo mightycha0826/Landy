@@ -889,7 +889,7 @@
 		width: 100%;
 		max-width: 520px;
 		transform: translate(-50%, var(--vv-top, 0px));
-		background: var(--bg);
+		background: var(--wp, var(--bg)); /* 배경화면 (Phase 112) */
 		overflow: hidden;
 	}
 	@media (min-width: 560px) {

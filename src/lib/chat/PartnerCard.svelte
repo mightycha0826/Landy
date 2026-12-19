@@ -15,7 +15,7 @@
 
 <div class="profile">
 	{#if alias}
-		<Avatar name={alias} size={72} online={!!profile?.online} />
+		<Avatar name={alias} size={72} online={!!profile?.online} frame={profile?.frame} />
 		<h3>{alias}</h3>
 		<p class="status muted">
 			{#if profile}{profile.online ? '접속 중' : '오프라인'}{:else}&nbsp;{/if}

@@ -63,10 +63,18 @@
 </script>
 
 <script lang="ts">
-	let { name, size = 32, online = false }: { name: string; size?: number; online?: boolean } = $props();
+	// frame — 쿠키 상점 프로필 테두리 (Phase 112): fr_snowflake · fr_ribbon · fr_santa
+	let { name, size = 32, online = false, frame = null }: { name: string; size?: number; online?: boolean; frame?: string | null } = $props();
 </script>
 
 <span class="av" style:width="{size}px" style:height="{size}px" style:background={meshOf(name)}>
+	{#if frame === 'fr_snowflake'}
+		<span class="fr snow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" stroke="#4a9be0" stroke-width="2" stroke-linecap="round" fill="none" /></svg></span>
+	{:else if frame === 'fr_ribbon'}
+		<span class="fr ribbon" aria-hidden="true"><svg viewBox="0 0 32 20"><path d="M16 10C11 2 3 2 3 7s8 6 13 3c5 3 13 2 13-3s-8-5-13 3z" fill="#e0384f" /><circle cx="16" cy="10" r="3.2" fill="#b81f37" /><path d="M14 12l-4 7M18 12l4 7" stroke="#e0384f" stroke-width="2.6" stroke-linecap="round" /></svg></span>
+	{:else if frame === 'fr_santa'}
+		<span class="fr santa" aria-hidden="true"><svg viewBox="0 0 32 28"><path d="M4 22C6 10 14 3 24 5c3 .6 4 4 5 9-3-3-6-4-8-3 2 3 3 7 3 11z" fill="#d92f3e" /><rect x="2" y="20" width="25" height="6" rx="3" fill="#fff" stroke="#e5e5e5" /><circle cx="29" cy="15" r="3" fill="#fff" stroke="#e5e5e5" /></svg></span>
+	{/if}
 	{#if online}<span class="dot" style:width="{Math.max(10, size * 0.28)}px" style:height="{Math.max(10, size * 0.28)}px"></span>{/if}
 </span>
 
@@ -90,6 +98,50 @@
 		border-radius: inherit;
 		background: radial-gradient(60% 45% at 32% 22%, rgb(255 255 255 / 0.42), transparent 70%);
 		pointer-events: none;
+	}
+	/* 프로필 테두리 (Phase 112) — 아바타 크기에 맞춰 % 로 */
+	.fr {
+		position: absolute;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.fr svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.fr.snow {
+		inset: -8%;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px #cfe8ff, 0 0 0 4px #6fb6f0;
+	}
+	.fr.snow svg {
+		position: absolute;
+		top: -6%;
+		right: -6%;
+		width: 38%;
+		height: 38%;
+		border-radius: 50%;
+		background: #fff;
+	}
+	.fr.ribbon {
+		inset: -6%;
+		border-radius: 50%;
+		box-shadow: 0 0 0 3px #e0384f;
+	}
+	.fr.ribbon svg {
+		position: absolute;
+		left: 30%;
+		bottom: -16%;
+		width: 40%;
+		height: 26%;
+	}
+	.fr.santa {
+		left: -14%;
+		top: -30%;
+		width: 72%;
+		height: 63%;
+		transform: rotate(-18deg);
 	}
 	.dot {
 		position: absolute;

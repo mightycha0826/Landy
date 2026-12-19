@@ -1494,13 +1494,19 @@ $fn$;
 
 -- 비밀번호가 설정됐는지 (auth.users 는 클라가 읽을 수 없으므로)
 create or replace function public.my_account()
-returns jsonb language sql security definer set search_path = public, auth stable as $fn$
-  select jsonb_build_object('has_password', coalesce(u.encrypted_password, '') <> '',
+returns jsonb language plpgsql security definer set search_path = public, auth stable as $fn$
+-- plpgsql (Phase 112) — 뒤에서 만드는 상점 표를 부를 때 확인하도록 (sql 함수는 만들 때 확인한다)
+begin
+  return (select jsonb_build_object('has_password', coalesce(u.encrypted_password, '') <> '',
                             'name', p.name, 'grade', p.grade, 'name_source', p.source,
                             -- Phase 118 — 개발자 서버에 들어갈 수 있나 (관리자 · 개발자), 점검 중에도 쓸 수 있다
-                            'dev_access', exists (select 1 from private.staff s where s.user_id = u.id and s.role in ('admin', 'developer')))
+                            'dev_access', exists (select 1 from private.staff s where s.user_id = u.id and s.role in ('admin', 'developer')),
+                            -- Phase 112 — 쿠키 상점에서 산 것 중 지금 낀 배경화면 · 프로필 테두리 (없으면 null)
+                            'wallpaper', private.equipped_item(u.id, 'wallpaper'),
+                            'frame', private.equipped_item(u.id, 'frame'))
     from auth.users u cross join lateral private.person(u.id) p
-   where u.id = auth.uid();
+   where u.id = auth.uid());
+end
 $fn$;
 
 
@@ -1632,7 +1638,9 @@ begin
            'badges',      private.featured_for(v_other, 'chat'),
            'badge_count', (select count(*) from private.user_achievements a join private.achievement_defs d on d.code = a.code
                             where a.user_id = v_other and private.badge_chat_visible(p.badge_chat, d.code, d.category)),
-           'online',      coalesce(up.online_until > now(), false))
+           'online',      coalesce(up.online_until > now(), false),
+           -- 프로필 테두리 (Phase 112 — 쿠키 상점)
+           'frame',       private.equipped_item(v_other, 'frame'))
     into v
     from public.rooms r
     join public.profiles p on p.id = v_other
@@ -8787,4 +8795,119 @@ revoke all on function public.tree_note_report(bigint, text, text) from public, 
 grant execute on function public.tree_note_report(bigint, text, text) to authenticated;
 revoke all on function public.admin_tree_note_set(uuid, bigint, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.admin_tree_note_set(uuid, bigint, uuid, boolean) to service_role;
+notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 112 — 쿠키 상점: 배경화면 · 프로필 테두리 (docs/christmas-2026/PLAN.md 1번)
+--
+--  · 상품은 두 종류 — 배경화면(wallpaper, 나에게만: 앱 화면 뒤) · 프로필 테두리(frame, 상대에게도: 대화 상대 프로필 · 내 프로필 아바타).
+--    크리스마스 한정이라 2027-01-01 00:00 KST 에 판매가 끝난다 — 산 것은 계속 쓴다. 쿠키는 남는다.
+--  · 상점은 이벤트 시작(xmas_from) 뒤로 열려 있다 (개발자 서버의 관리자 · 개발자는 미리 보기로 시작 전에도).
+--  · 사면 바로 낀다 (같은 종류는 하나만). 끼고 빼기는 item_equip. 낀 것은 my_account(나) · partner_profile(상대)에 실린다 — 요청을 늘리지 않는다.
+--  · 쿠키는 원장(private.cookie_add, 이유 shop · 상품 코드)으로만 빠진다 — 같은 상품을 두 번 살 수 없다.
+--  (my_account · partner_profile 은 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261220180000_cookie_shop_phase112.sql 을 실행한다 (여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+create table if not exists private.shop_items (
+  code          text primary key check (code ~ '^[a-z0-9_]{1,30}$'),
+  kind          text not null check (kind in ('wallpaper', 'frame')),
+  title         text not null,
+  price         int  not null check (price > 0),
+  limited_until timestamptz,
+  ord           int  not null default 0
+);
+alter table private.shop_items enable row level security;
+insert into private.shop_items (code, kind, title, price, limited_until, ord) values
+  ('wp_snow_night', 'wallpaper', '눈 내리는 밤', 200, '2027-01-01 00:00+09', 1),
+  ('wp_fireplace',  'wallpaper', '따뜻한 벽난로', 250, '2027-01-01 00:00+09', 2),
+  ('wp_aurora',     'wallpaper', '겨울 오로라',   300, '2027-01-01 00:00+09', 3),
+  ('fr_snowflake',  'frame',     '눈송이 테두리', 100, '2027-01-01 00:00+09', 1),
+  ('fr_ribbon',     'frame',     '리본 테두리',   120, '2027-01-01 00:00+09', 2),
+  ('fr_santa',      'frame',     '산타 모자',     150, '2027-01-01 00:00+09', 3)
+on conflict (code) do update set kind = excluded.kind, title = excluded.title, price = excluded.price,
+  limited_until = excluded.limited_until, ord = excluded.ord;
+
+create table if not exists private.user_items (
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  code      text not null references private.shop_items(code),
+  kind      text not null,
+  equipped  boolean not null default false,
+  bought_at timestamptz not null default now(),
+  primary key (user_id, code)
+);
+create unique index if not exists user_items_one_equipped on private.user_items (user_id, kind) where equipped;
+alter table private.user_items enable row level security;
+
+-- 지금 낀 것 (없으면 null)
+create or replace function private.equipped_item(p_user uuid, p_kind text)
+returns text language sql stable security definer set search_path = '' as $fn$
+  select u.code from private.user_items u where u.user_id = p_user and u.kind = p_kind and u.equipped limit 1;
+$fn$;
+
+-- 상점이 열려 있나 — 이벤트 시작 뒤로 (끝난 뒤에도 산 것을 끼고 뺄 수 있게). 미리 보기는 xmas_live 와 같은 규칙
+create or replace function private.shop_open(p_preview boolean default false)
+returns boolean language sql stable security definer set search_path = '' as $fn$
+  select coalesce((select s.xmas_from is not null and now() >= s.xmas_from from public.app_settings s where s.id), false)
+      or private.xmas_live(p_preview);
+$fn$;
+
+-- 상점 — {open, cookies, items[{code, kind, title, price, on_sale, owned, equipped}]}
+create or replace function public.shop_list(p_preview boolean default false)
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  return jsonb_build_object('open', private.shop_open(p_preview),
+    'cookies', (select p.cookies from public.profiles p where p.id = me),
+    'items', coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'kind', i.kind, 'title', i.title, 'price', i.price,
+                                 'on_sale', i.limited_until is null or now() < i.limited_until,
+                                 'owned', u.code is not null, 'equipped', coalesce(u.equipped, false)) order by i.kind desc, i.ord)
+                         from private.shop_items i left join private.user_items u on u.user_id = me and u.code = i.code), '[]'::jsonb));
+end
+$fn$;
+
+-- 사기 — ok | owned | not_enough_cookies | sold_out | not_found | closed | not_eligible. 사면 바로 낀다
+create or replace function public.shop_buy(p_code text, p_preview boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $fn$
+declare me uuid := auth.uid(); p public.profiles%rowtype; i private.shop_items%rowtype;
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  if not private.shop_open(p_preview) then return jsonb_build_object('status', 'closed'); end if;
+  select * into p from public.profiles where id = me;
+  if not found or not p.onboarded or p.status <> 'active' or coalesce(p.suspended_until > now(), false) then
+    return jsonb_build_object('status', 'not_eligible');
+  end if;
+  select * into i from private.shop_items where code = p_code;
+  if not found then return jsonb_build_object('status', 'not_found'); end if;
+  if exists (select 1 from private.user_items u where u.user_id = me and u.code = p_code) then
+    return jsonb_build_object('status', 'owned', 'cookies', p.cookies);
+  end if;
+  if i.limited_until is not null and now() >= i.limited_until then return jsonb_build_object('status', 'sold_out'); end if;
+  if p.cookies < i.price then return jsonb_build_object('status', 'not_enough_cookies', 'cookies', p.cookies); end if;
+  if not private.cookie_add(me, -i.price, 'shop', i.code) then return jsonb_build_object('status', 'owned', 'cookies', p.cookies); end if;
+  update private.user_items set equipped = false where user_id = me and kind = i.kind and equipped;
+  insert into private.user_items (user_id, code, kind, equipped) values (me, i.code, i.kind, true);
+  return jsonb_build_object('status', 'ok', 'cookies', (select cookies from public.profiles where id = me));
+end
+$fn$;
+
+-- 끼기 · 빼기 (산 것만) — 낀 것이 바뀌었으면 true
+create or replace function public.item_equip(p_code text, p_on boolean)
+returns boolean language plpgsql security definer set search_path = '' as $fn$
+declare me uuid := auth.uid(); u private.user_items%rowtype;
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  select * into u from private.user_items where user_id = me and code = p_code;
+  if not found then return false; end if;
+  if coalesce(p_on, false) then
+    update private.user_items set equipped = false where user_id = me and kind = u.kind and equipped and code <> p_code;
+  end if;
+  update private.user_items set equipped = coalesce(p_on, false) where user_id = me and code = p_code;
+  return true;
+end
+$fn$;
+
+revoke all on function private.equipped_item(uuid, text), private.shop_open(boolean) from public, anon, authenticated;
+revoke all on function public.shop_list(boolean), public.shop_buy(text, boolean), public.item_equip(text, boolean) from public, anon;
+grant execute on function public.shop_list(boolean), public.shop_buy(text, boolean), public.item_equip(text, boolean) to authenticated;
 notify pgrst, 'reload schema';

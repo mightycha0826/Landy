@@ -4382,12 +4382,68 @@ console.log('\n[Phase 120] 트리 편지 안전 — AI 검토 · 주인 신고 �
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 112] 쿠키 상점 — 배경화면 · 프로필 테두리');
+{
+	await db.exec(readFileSync(here + 'migrations/20261220180000_cookie_shop_phase112.sql', 'utf8')); // 앞 검사(Phase 118)가 옛 my_account 로 되돌렸다
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	const [u, v, boss] = [await person('m', 'f'), await person('f', 'm'), await person('f', 'm')];
+	await db.query(`insert into private.staff (user_id, role) values ($1, 'developer')`, [boss]);
+	const bal = async (w = u) => (await one('select cookies from public.profiles where id = $1', [w])).cookies;
+	const buy = (code, w = u) => rpcAs(w, 'shop_buy', code);
+
+	await setWindow(at(48), at(96), at(24 * 10));
+	check('★ 이벤트 전: 상점 닫힘 · 사기 안 됨', (await rpcAs(u, 'shop_list')).open === false && (await buy('fr_snowflake')).status === 'closed');
+	check('미리 보기면 개발자는 열린다', (await rpcAs(boss, 'shop_list', true)).open === true && (await rpcAs(u, 'shop_list', true)).open === false);
+
+	await setWindow(at(-24), at(48), at(24 * 7));
+	const l0 = await rpcAs(u, 'shop_list');
+	check('★ 상품 6개 (배경화면 3 · 테두리 3) · 판매 중 · 산 것 없음', l0.open && l0.items.length === 6 && l0.items.filter((i) => i.kind === 'wallpaper').length === 3 && l0.items.every((i) => i.on_sale && !i.owned && !i.equipped), JSON.stringify(l0.items));
+	check('쿠키가 모자라면 못 산다', (await buy('fr_snowflake')).status === 'not_enough_cookies');
+	check('없는 상품', (await buy('fr_unicorn')).status === 'not_found');
+	await svc('admin_grant_cookies', adm, u, 550);
+	const b1 = await buy('fr_snowflake');
+	check('★ 사기 → 100쿠키 빠지고 바로 낀다', b1.status === 'ok' && b1.cookies === 450 && (await bal()) === 450);
+	check('★ 같은 상품은 두 번 못 산다 (쿠키 그대로)', (await buy('fr_snowflake')).status === 'owned' && (await bal()) === 450);
+	check('원장에 shop · 상품 코드', !!(await one(`select 1 x from private.cookie_ledger where user_id = $1 and reason = 'shop' and ref = 'fr_snowflake' and delta = -100`, [u])));
+	check('★ my_account 에 낀 테두리 · 배경화면 없음', (await rpcAs(u, 'my_account')).frame === 'fr_snowflake' && (await rpcAs(u, 'my_account')).wallpaper === null);
+	await buy('fr_santa');
+	check('★ 같은 종류를 또 사면 그것으로 바뀐다 (하나만 낀다)', (await rpcAs(u, 'my_account')).frame === 'fr_santa'
+		&& (await one(`select count(*)::int n from private.user_items where user_id = $1 and kind = 'frame' and equipped`, [u])).n === 1);
+	await buy('wp_aurora');
+	check('배경화면은 따로 낀다', (await rpcAs(u, 'my_account')).wallpaper === 'wp_aurora' && (await rpcAs(u, 'my_account')).frame === 'fr_santa' && (await bal()) === 0);
+	check('★ 산 것만 낄 수 있다', (await rpcAs(u, 'item_equip', 'wp_fireplace', true)) === false);
+	check('끼기 · 빼기', (await rpcAs(u, 'item_equip', 'fr_snowflake', true)) === true && (await rpcAs(u, 'my_account')).frame === 'fr_snowflake'
+		&& (await rpcAs(u, 'item_equip', 'fr_snowflake', false)) === true && (await rpcAs(u, 'my_account')).frame === null);
+	await rpcAs(u, 'item_equip', 'fr_santa', true);
+
+	const room = await pairRoom(u, v);
+	check('★ 대화 상대에게 내 테두리가 보인다', (await rpcAs(v, 'partner_profile', room)).frame === 'fr_santa' && (await rpcAs(u, 'partner_profile', room)).frame === null);
+	await resetPool();
+
+	await db.query(`update public.profiles set suspended_until = now() + interval '1 day' where id = $1`, [v]);
+	await svc('admin_grant_cookies', adm, v, 300);
+	check('이용 제한 중이면 못 산다', (await buy('fr_ribbon', v)).status === 'not_eligible');
+	await db.query(`update public.profiles set suspended_until = null where id = $1`, [v]);
+
+	await db.query(`update private.shop_items set limited_until = now() - interval '1 minute' where code = 'fr_ribbon'`);
+	check('★ 한정 판매가 끝나면 품절 (쿠키 그대로)', (await buy('fr_ribbon', v)).status === 'sold_out' && (await bal(v)) === 300
+		&& (await rpcAs(v, 'shop_list')).items.find((i) => i.code === 'fr_ribbon').on_sale === false);
+	await db.query(`update private.shop_items set limited_until = '2027-01-01 00:00+09' where code = 'fr_ribbon'`);
+
+	await setWindow(at(-24 * 10), at(-24 * 5), at(-1));
+	check('★ 이벤트가 끝나도 상점은 열려 있고 산 것을 끼고 뺀다', (await rpcAs(u, 'shop_list')).open === true && (await rpcAs(u, 'item_equip', 'wp_aurora', false)) === true);
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

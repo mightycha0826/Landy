@@ -1,0 +1,209 @@
+<script lang="ts">
+	/**
+	 * 쿠키 상점 (Phase 112) — 크리스마스 배경화면(나에게만) · 프로필 테두리(대화 상대에게도). 1/1 까지 한정 판매, 산 것은 계속 쓴다.
+	 * 화면을 열 때 한 번 묻고(shop_list), 사기 · 끼기는 누를 때만. 낀 것은 S.wallpaper · S.frame 에 바로 반영한다.
+	 */
+	import BackButton from '$lib/ui/BackButton.svelte';
+	import Avatar from '$lib/ui/Avatar.svelte';
+	import { rpc } from '$lib/rpc';
+	import { DEV_SERVER } from '$lib/devServer';
+	import { S, errMsg, toast } from '$lib/state.svelte';
+
+	type Item = { code: string; kind: 'wallpaper' | 'frame'; title: string; price: number; on_sale: boolean; owned: boolean; equipped: boolean };
+	type Shop = { open: boolean; cookies: number; items: Item[] };
+	type Buy = { status: 'ok' | 'owned' | 'not_enough_cookies' | 'sold_out' | 'not_found' | 'closed' | 'not_eligible'; cookies?: number };
+	const pv = DEV_SERVER ? { p_preview: true } : {};
+
+	let shop = $state<Shop | null>(null);
+	let failed = $state(false);
+	let busy = $state('');
+
+	$effect(() => {
+		rpc<Shop>('shop_list', pv)
+			.then((d) => (shop = d))
+			.catch(() => (failed = true));
+	});
+
+	/** 같은 종류는 하나만 낀다 — 화면 · 전역 상태를 함께 고친다 */
+	function wear(it: Item, on: boolean) {
+		if (!shop) return;
+		for (const x of shop.items) if (x.kind === it.kind) x.equipped = on && x.code === it.code;
+		if (it.kind === 'wallpaper') S.wallpaper = on ? it.code : null;
+		else S.frame = on ? it.code : null;
+	}
+
+	async function buy(it: Item) {
+		if (busy || !shop) return;
+		busy = it.code;
+		try {
+			const r = await rpc<Buy>('shop_buy', { p_code: it.code, ...pv });
+			if (r.cookies != null) shop.cookies = r.cookies;
+			if (r.status === 'ok') {
+				it.owned = true;
+				wear(it, true);
+				toast(`${it.title} — 사서 바로 꼈어요`);
+			} else
+				toast(
+					{
+						owned: '이미 가진 상품이에요',
+						not_enough_cookies: '쿠키가 모자라요',
+						sold_out: '판매가 끝났어요',
+						not_found: '없는 상품이에요',
+						closed: '상점이 아직 열리지 않았어요',
+						not_eligible: '지금은 살 수 없어요'
+					}[r.status]
+				);
+		} catch (e) {
+			toast(errMsg(e));
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function toggle(it: Item) {
+		if (busy) return;
+		busy = it.code;
+		try {
+			if (await rpc<boolean>('item_equip', { p_code: it.code, p_on: !it.equipped })) wear(it, !it.equipped);
+		} catch (e) {
+			toast(errMsg(e));
+		} finally {
+			busy = '';
+		}
+	}
+
+	const groups = $derived(
+		shop
+			? [
+					{ kind: 'wallpaper', title: '배경화면', note: '나에게만 보여요 · 홈 · 편지함 · 대화 뒤', items: shop.items.filter((i) => i.kind === 'wallpaper') },
+					{ kind: 'frame', title: '프로필 테두리', note: '대화 상대도 내 프로필에서 봐요', items: shop.items.filter((i) => i.kind === 'frame') }
+				]
+			: []
+	);
+</script>
+
+<div class="topbar">
+	<BackButton href="/me" history />
+	<span class="title">쿠키 상점</span>
+</div>
+
+<div class="page shop">
+	{#if failed}
+		<p class="muted center">상점을 불러오지 못했어요</p>
+	{:else if !shop}
+		<p class="sr-only">불러오는 중…</p>
+		<i class="skeleton big" aria-hidden="true"></i>
+	{:else if !shop.open}
+		<p class="muted center">크리스마스 이벤트가 시작되면 열려요</p>
+	{:else}
+		<div class="head">
+			<h1>가진 쿠키 <span class="num">{shop.cookies}</span>개</h1>
+			<p class="muted">크리스마스 한정 · 1월 1일까지 팔아요. 산 것은 그 뒤에도 계속 써요</p>
+		</div>
+		{#each groups as g (g.kind)}
+			<section>
+				<h2>{g.title}</h2>
+				<p class="muted small">{g.note}</p>
+				<div class="grid">
+					{#each g.items as it (it.code)}
+						<div class="g-card item" class:on={it.equipped}>
+							{#if it.kind === 'wallpaper'}
+								<span class="wp-swatch" data-wp={it.code} aria-hidden="true"></span>
+							{:else}
+								<span class="face" aria-hidden="true"><Avatar name={S.profile?.nickname ?? '나'} size={52} frame={it.code} /></span>
+							{/if}
+							<span class="name">{it.title}</span>
+							{#if it.owned}
+								<button class="btn-ghost sm" onclick={() => toggle(it)} disabled={!!busy} aria-pressed={it.equipped}>{it.equipped ? '끼는 중 · 빼기' : '끼기'}</button>
+							{:else if it.on_sale}
+								<button class="btn sm" onclick={() => buy(it)} disabled={!!busy || shop.cookies < it.price} aria-busy={busy === it.code}>쿠키 <span class="num">{it.price}</span>개</button>
+							{:else}
+								<span class="muted small">판매 끝</span>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			</section>
+		{/each}
+	{/if}
+</div>
+
+<style>
+	.shop {
+		gap: 18px;
+		padding-top: 12px;
+		padding-bottom: 32px;
+	}
+	.center {
+		margin: 40px auto;
+		text-align: center;
+	}
+	.big {
+		height: 360px;
+		border-radius: 24px;
+	}
+	.head {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	h1 {
+		margin: 0;
+		font-size: 22px;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+	}
+	h2 {
+		margin: 0;
+		font-size: 17px;
+		font-weight: 700;
+	}
+	.muted {
+		margin: 0;
+		font-size: 14px;
+	}
+	.small {
+		font-size: 13px;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 10px;
+		margin-top: 10px;
+	}
+	.item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		padding: 10px 8px 12px;
+		border: 2px solid transparent;
+	}
+	.item.on {
+		border-color: var(--accent);
+	}
+	.wp-swatch {
+		width: 100%;
+		aspect-ratio: 3 / 4;
+		border-radius: 12px;
+		border: 1px solid var(--line);
+		background: var(--wp);
+	}
+	.face {
+		display: grid;
+		place-items: center;
+		height: 86px;
+	}
+	.name {
+		font-size: 13px;
+		font-weight: 650;
+		text-align: center;
+	}
+	.sm {
+		width: 100%;
+		min-height: 36px;
+		padding: 0 6px;
+		font-size: 13px;
+	}
+</style>

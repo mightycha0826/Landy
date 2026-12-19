@@ -209,7 +209,7 @@
 		<!-- 찾는 중 — 내 얼굴을 가운데 두고 퍼져 나가는 primary 물결 -->
 		<div class="radar" aria-hidden="true" in:surface={{ y: 0, scale: 0.96 }}>
 			<i></i><i></i><i></i>
-			<span class="me-ring"><Avatar name={S.profile?.nickname ?? '나'} size={88} /></span>
+			<span class="me-ring"><Avatar name={S.profile?.nickname ?? '나'} size={88} frame={S.frame} /></span>
 		</div>
 	{:else if !inbox.loaded && inbox.failed}
 		<!-- 대화 목록을 한 번도 못 불러왔다 — 빈 홈으로 보이지 않게 오류 + 다시 시도 (UX G4) -->

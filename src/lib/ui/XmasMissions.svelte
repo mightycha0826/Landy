@@ -82,6 +82,17 @@
 			<svg class="g-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
 		</a>
 	</div>
+	<!-- 쿠키 상점 (Phase 112) — 배경화면 · 프로필 테두리 -->
+	<div class="g-card mission">
+		<a class="g-row" href="/shop">
+			<span class="ico" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none"><path d="M4 9h16l-1.2 10.5a1.6 1.6 0 0 1-1.6 1.5H6.8a1.6 1.6 0 0 1-1.6-1.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+			</span>
+			<span class="label">쿠키 상점{#if m.preview}<span class="pv">미리 보기</span>{/if}</span>
+			<span class="count">배경화면 · 테두리</span>
+			<svg class="g-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		</a>
+	</div>
 	<div class="g-card mission">
 		<button class="g-row" onclick={() => (open = true)}>
 			<span class="ico" aria-hidden="true">

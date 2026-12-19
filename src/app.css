@@ -1639,3 +1639,26 @@ body:has(.dock-action) .tabbar {
 	border-radius: var(--r-sm);
 	font-size: 15px;
 }
+
+/* ── 배경화면 (Phase 112 — 쿠키 상점) ─────────────────────────────
+   낀 배경화면은 <html data-wp="코드"> — 나에게만 보인다 (홈 · 편지함 · 대화 · 그 밖의 투명한 화면 뒤).
+   글씨가 라이트 · 다크 둘 다에서 읽히게 바탕색(--bg) 위에 옅은 색 · 눈만 얹는다. 상점 미리 보기(.wp-swatch)도 같은 --wp 를 쓴다 */
+[data-wp='wp_snow_night'] {
+	--wp: radial-gradient(circle, rgb(140 170 230 / 0.55) 1.4px, transparent 2px) 0 0 / 46px 46px,
+		radial-gradient(circle, rgb(140 170 230 / 0.4) 1px, transparent 1.6px) 23px 17px / 46px 46px,
+		linear-gradient(180deg, rgb(40 70 150 / 0.2), transparent 60%), var(--bg);
+}
+[data-wp='wp_fireplace'] {
+	--wp: radial-gradient(120% 60% at 50% 110%, rgb(255 130 40 / 0.3), transparent 70%),
+		radial-gradient(70% 40% at 50% 100%, rgb(255 190 80 / 0.25), transparent 70%),
+		linear-gradient(180deg, rgb(150 60 30 / 0.08), transparent), var(--bg);
+}
+[data-wp='wp_aurora'] {
+	--wp: radial-gradient(90% 45% at 20% 0%, rgb(60 220 160 / 0.28), transparent 70%),
+		radial-gradient(80% 40% at 85% 8%, rgb(150 90 240 / 0.26), transparent 70%),
+		radial-gradient(circle, rgb(170 200 255 / 0.45) 1px, transparent 1.6px) 0 0 / 60px 60px, var(--bg);
+}
+html[data-wp] body {
+	background: var(--wp);
+	background-attachment: fixed;
+}

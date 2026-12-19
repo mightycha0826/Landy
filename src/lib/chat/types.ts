@@ -105,6 +105,8 @@ export type PartnerProfile = {
 	/** 대표 업적 3개 · 업적 수 (Phase 31) */
 	badges?: BadgeLite[];
 	badge_count?: number;
+	/** 쿠키 상점 프로필 테두리 (Phase 112) — 상품 코드 */
+	frame?: string | null;
 };
 
 export type ReportReason =

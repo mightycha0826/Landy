@@ -195,7 +195,7 @@
 		<!-- 나 — 얼굴 · 이름 · 업적 수 줄(누르면 업적 전체), 아래 회색 카드에 매너 온도 -->
 		<section class="who">
 			<a class="list-row tall" href="/me/achievements" aria-label="{S.profile.nickname}{fame ? `, 업적 ${earned}/${fame.items.length} · 전체 보기` : ''}">
-				<Avatar name={S.profile.nickname} size={64} online />
+				<Avatar name={S.profile.nickname} size={64} online frame={S.frame} />
 				<span class="lr-mid">
 					<span class="nick">{S.profile.nickname}</span>
 					{#if fame}<span class="lr-sub num">업적 {earned}/{fame.items.length}</span>{/if}

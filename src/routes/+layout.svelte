@@ -48,6 +48,11 @@
 
 	// 운영자 화면에서는 학생 앱을 부팅하지 않는다 — 접속 신호(heartbeat)·알림 구독이
 	// 이 브라우저의 학생 계정으로 나가면 실시간 현황에 운영진이 "접속 중"으로 잘못 뜬다
+	// 배경화면 (Phase 112) — 낀 상품 코드를 <html data-wp> 로. 그림은 app.css
+	$effect(() => {
+		if (S.wallpaper) document.documentElement.dataset.wp = S.wallpaper;
+		else delete document.documentElement.dataset.wp;
+	});
 	$effect(() => {
 		if (isPreview) startClock();
 		if (!isAdmin && !isPublic && !isPreview) void init();

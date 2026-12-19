@@ -982,6 +982,11 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       표 `private.trees` · `private.tree_notes`, RPC `tree_mine` · `tree_save` · `tree_view` · `tree_note_add` · `tree_note_hide` (개발자 서버 미리 보기 `p_preview`).
       ★ 남은 것(12/25 전): 공개 알림(푸시), "고마워요". (AI 검토 · 신고는 Phase 120)
       실DB 미반영 (`supabase/migrations/20261220160000_xmas_tree_phase113.sql`). 스키마 테스트 [Phase 113] · 화면 tree.
+- [ ] **Phase 112 — 쿠키 상점: 배경화면 · 프로필 테두리** —
+      `/shop` (프로필의 "쿠키 상점" 줄). 배경화면 3종(나에게만, `<html data-wp>` 로 홈 · 편지함 · 대화 뒤) · 프로필 테두리 3종(내 아바타 · 대화 상대 프로필 `partner_profile.frame`).
+      2027-01-01 까지 한정 판매, 산 것은 계속 낀다. 사면 바로 끼고 같은 종류는 하나만 (`shop_buy` · `item_equip`), 쿠키는 원장(이유 `shop`)으로만 빠진다.
+      낀 것은 `my_account` 에 실려 와 요청이 늘지 않는다. 상점은 이벤트 시작 뒤로 열려 있다(개발자 서버는 미리 보기).
+      실DB 미반영 (`supabase/migrations/20261220180000_cookie_shop_phase112.sql`). 스키마 테스트 [Phase 112] · 화면 shop.
 - [ ] **Phase 120 — 트리 편지 안전: AI 검토 · 주인 신고 · 운영진 내리기** —
       트리 편지도 AI 검토 대기열(`mod_queue` kind `tree`, `ai_moderation` 이 켜져 있을 때)에 들어가고, AI 가 걸면 자동 신고 + 바로 내림(`tree_notes.removed`) — 12/25 에 열리기 전에 걸러진다.
       트리 주인은 공개 뒤 받은 편지를 신고한다(`tree_note_report`, 넷카마 사유 없음) — 그 편지는 숨고 보낸 사람은 차단, 자동 정지는 편지 신고와 같이 센다.
