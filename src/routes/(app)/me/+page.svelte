@@ -5,6 +5,7 @@
 	import BadgeDetail from '$lib/ui/BadgeDetail.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import NicknameTicket from '$lib/ui/NicknameTicket.svelte';
+	import XmasMissions from '$lib/ui/XmasMissions.svelte';
 	import {
 		featuredError,
 		featuredOf,
@@ -205,6 +206,7 @@
 			{#if fame?.nickname_tickets}
 				<NicknameTicket tickets={fame.nickname_tickets} onused={(left) => { if (fame) fame = { ...fame, nickname_tickets: left }; }} />
 			{/if}
+			<XmasMissions />
 		</section>
 	{/if}
 

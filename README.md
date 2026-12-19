@@ -968,6 +968,12 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       쿠키 잔액 `profiles.cookies`(학생은 읽기만) + 원장 `private.cookie_ledger` — 증감은 `private.cookie_add` 하나로, 같은 보상 두 번 · 0 밑 잔액 불가.
       관리자 › 사용자에서 쿠키 주기 · 빼기(기록에 남음). 버는 곳 · 쓰는 곳은 Phase 110 · 112.
       실DB 미반영 (`supabase/migrations/20261220120000_xmas_cookies_phase109.sql`).
+- [ ] **Phase 110 — 오늘의 크리스마스 미션 (일퀘)** ([계획](docs/christmas-2026/PLAN.md) 7번) —
+      이벤트 기간(Phase 109 의 시작 ~ 끝)에만, 프로필 이름 카드 아래 "오늘의 미션" 줄(`lib/ui/XmasMissions.svelte`) → 창.
+      미션 5종(새 대화 · 메시지 10개 · 익명편지 · 매너 평가 · 반응) 중 날마다 3개(한국 날짜로 정해진 순서, `private.missions_of`), 하나 10쿠키 · 셋 다 +20.
+      트리 공개 날(`xmas_open_at` 의 한국 날짜) 출석 +100, 기간에 가입한 학생 가입 선물 +50. 진행은 기존 기록을 세어 알고(`private.mission_count`, 새 표 없음),
+      받기는 `mission_claim` — 원장의 (이유, 날짜:미션) 한 줄이라 두 번 못 받는다. 프로필을 열 때 `my_missions` 한 번, 받은 뒤엔 다시 묻지 않는다.
+      실DB 미반영 (`supabase/migrations/20261220130000_xmas_missions_phase110.sql`). 스키마 테스트 [Phase 110] · 화면 missions.
 - [ ] **Phase 118 — 개발자 서버: 서버 점검 중에도 관리자 · 개발자는 그대로** —
       주소 둘, DB 하나. 본 서버 Worker `cnsatinder` 옆에 개발자 서버 Worker `cnsatinder-dev`(`wrangler.jsonc` 의 `env.dev`, 변수 `PUBLIC_DEV_SERVER=1`, cron 없음).
       점검이 막는 곳(매칭 · 편지 · AI 대화 · 연락해보기)은 `private.in_maintenance()` 를 보는데, 이제 로그인한 사람이 관리자 · 개발자면 막지 않는다

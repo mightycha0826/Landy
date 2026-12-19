@@ -4121,6 +4121,83 @@ console.log('\n[Phase 109] 크리스마스 이벤트 기간 · 쿠키 원장');
 	await expectError('★ 학생은 부를 수 없다', () => rowsAs(u, `select public.admin_grant_cookies($1, $1, 5)`, [u]), 'permission denied');
 }
 
+console.log('\n[Phase 110] 오늘의 크리스마스 미션');
+{
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const ago = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	const u = await person('m', 'f');
+	const v = await person('f', 'm');
+	const mine = () => rpcAs(u, 'my_missions');
+	const claim = (code, who = u) => rpcAs(who, 'mission_claim', code);
+
+	await setWindow(ago(24), ago(48), ago(72));
+	check('★ 이벤트 전이면 미션 없음 (잔액만)', (await mine()).active === false && (await mine()).cookies === 0);
+	check('이벤트 전에는 받을 수 없다', (await claim('chat')).status === 'closed');
+	await setWindow(ago(-24), ago(0), ago(24 * 7)); // 어제 시작 · 오늘 공개 · 일주일 뒤 끝
+
+	const m0 = await mine();
+	const codes = m0.missions.map((x) => x.code);
+	check('★ 이벤트 중: 오늘의 미션 3개 (서로 다름) · 진행 0', m0.active && codes.length === 3 && new Set(codes).size === 3 && m0.missions.every((x) => x.progress === 0 && !x.claimed && x.reward === 10), JSON.stringify(m0.missions));
+	check('★ 오늘의 미션은 모두에게 같다', JSON.stringify((await rpcAs(v, 'my_missions')).missions.map((x) => x.code)) === JSON.stringify(codes));
+	const week = new Set();
+	for (let i = 0; i < 7; i++) week.add((await db.query(`select array_agg(m) a from private.missions_of(current_date + $1::int) m`, [i])).rows[0].a.join());
+	check('날마다 묶음이 바뀐다 (일주일에 두 가지 넘게)', week.size > 2, String(week.size));
+	check('트리 공개 날 = 크리스마스 접속 보상이 보인다 · 이벤트 기간 가입 선물', m0.attend?.reward === 100 && m0.signup?.reward === 50);
+
+	const notYet = await claim(codes[0]);
+	check('★ 안 한 미션은 받을 수 없다', notYet.status === 'not_done');
+	check('셋 다 안 끝났으면 보너스도 없다', (await claim('all')).status === 'not_done');
+
+	// 다섯 가지를 실제로 한다
+	await resetPool();
+	const r = await pairRoom(u, v);
+	const seat = (await one('select seat from public.room_members where room_id = $1 and user_id = $2', [r, u])).seat;
+	for (let i = 0; i < 10; i++) await sendIn(u, r, seat, `안녕 ${i}`);
+	await sendIn(v, r, 3 - seat, '반가워');
+	const theirs = (await one('select id from public.messages where room_id = $1 and sender_seat = $2', [r, 3 - seat])).id;
+	await db.query(`insert into public.message_reactions (message_id, room_id, seat, emoji) values ($1, $2, $3, 'heart')`, [theirs, r, seat]);
+	await db.query(`insert into private.ratings (room_id, rater_id, rated_id, score) values ($1, $2, $3, 'good')`, [r, u, v]);
+	const th = (await one(`insert into private.dm_threads (sender_id, recipient_id, sender_alias) values ($1, $2, '익명') returning id`, [u, v])).id;
+	await db.query(`insert into private.dm_msgs (thread_id, from_sender, body) values ($1, true, '메리 크리스마스')`, [th]);
+	await db.query(`insert into private.dm_msgs (thread_id, from_sender, body) values ($1, false, '고마워')`, [th]); // 받은 쪽 답장 — u 의 편지로 세지 않는다
+	const count = async (who, code) => (await one(`select private.mission_count($1, $2, (current_date::timestamp at time zone 'Asia/Seoul') - interval '1 day') n`, [who, code])).n;
+	check('★ 진행도는 기존 표에서 센다: 새 대화 · 메시지 · 편지 · 평가 · 반응',
+		(await count(u, 'chat')) === 1 && (await count(u, 'talk')) === 10 && (await count(u, 'letter')) === 1 && (await count(u, 'rate')) === 1 && (await count(u, 'react')) === 1,
+		JSON.stringify(await Promise.all(['chat', 'talk', 'letter', 'rate', 'react'].map((c) => count(u, c)))));
+	check('상대(v)의 편지 답장은 v 의 편지로 센다', (await count(v, 'letter')) === 1 && (await count(v, 'talk')) === 1 && (await count(v, 'rate')) === 0);
+	await db.query(`update public.room_members set joined_at = now() - interval '3 days' where room_id = $1 and user_id = $2`, [r, u]);
+	check('★ 어제 이전 기록은 세지 않는다', (await one(`select private.mission_count($1, 'chat', now() - interval '1 day') n`, [u])).n === 0);
+	await db.query(`update public.room_members set joined_at = now() where room_id = $1 and user_id = $2`, [r, u]);
+
+	const m1 = await mine();
+	check('★ 오늘 한 만큼 진행이 찬다 (목표에서 멈춘다)', m1.missions.every((x) => x.progress === x.target), JSON.stringify(m1.missions));
+	for (const c of codes) check(`★ ${c} 받기 → 10`, (await claim(c)).status === 'ok');
+	check('★ 같은 미션은 두 번 못 받는다', (await claim(codes[0])).status === 'already');
+	check('★ 셋 다 → 보너스 20', (await claim('all')).reward === 20 && (await claim('all')).status === 'already');
+	check('크리스마스 접속 100 · 가입 선물 50', (await claim('attend')).reward === 100 && (await claim('signup')).reward === 50 && (await claim('signup')).status === 'already');
+	const m2 = await mine();
+	check('★ 받은 것은 받음으로 · 잔액 30+20+100+50 = 200', m2.cookies === 200 && m2.missions.every((x) => x.claimed) && m2.bonus.claimed && m2.attend.claimed && m2.signup.claimed, JSON.stringify(m2));
+	const other = (await db.query(`select code from private.mission_defs() where code <> all ($1)`, [codes])).rows[0].code;
+	check('오늘 미션이 아닌 것 · 없는 코드는 bad_code', (await claim(other)).status === 'bad_code' && (await claim('nope')).status === 'bad_code');
+
+	await setWindow(ago(-24), ago(24), ago(24 * 7));
+	const m3 = await mine();
+	check('트리 공개 날이 아니면 접속 보상 없음', m3.attend === null && (await claim('attend')).status === 'not_done');
+	const old = await person('f', 'f');
+	await db.query(`update public.profiles set created_at = now() - interval '30 days' where id = $1`, [old]);
+	check('이벤트 전에 가입했으면 가입 선물 없음', (await rpcAs(old, 'my_missions')).signup === null && (await claim('signup', old)).status === 'not_done');
+	await db.query(`update public.profiles set suspended_until = now() + interval '1 day' where id = $1`, [v]);
+	check('★ 이용 제한 중에는 받을 수 없다', (await claim('signup', v)).status === 'not_eligible');
+	const fresh = await person('m', 'm', { onboarded: false });
+	check('시작하기 전에는 받을 수 없다', (await claim('signup', fresh)).status === 'not_eligible');
+	await expectError('★ 로그인 안 하면 못 부른다', () => rowsAs(null, 'select public.my_missions()'), 'permission denied');
+	await expectError('★ 학생은 진행도 함수를 직접 못 부른다', () => rowsAs(u, `select private.mission_count('${u}', 'chat', now())`), 'permission denied');
+	await setWindow(s0.xmas_from, s0.xmas_open_at, s0.xmas_until);
+	await db.query(`update public.profiles set suspended_until = null where id = $1`, [v]);
+}
+
 console.log('\n[Phase 118] 개발자 서버 — 점검 중에도 관리자 · 개발자는 쓴다');
 {
 	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
@@ -4151,7 +4228,7 @@ console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220140000_dev_server_phase118.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }
