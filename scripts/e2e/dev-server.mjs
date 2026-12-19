@@ -67,9 +67,9 @@ try {
 	}
 	console.log('[개발자 서버] 크리스마스 미리 보기');
 	{
-		const { ctx, page } = await open({ staff: true, maint: true, path: '/me' });
-		const row = page.getByRole('button', { name: /오늘의 미션/ });
-		check('★ 프로필에 "오늘의 미션 · 미리 보기"', await row.waitFor({ timeout: 5000 }).then(async () => (await row.textContent())?.includes('미리 보기'), () => false));
+		const { ctx, page } = await open({ staff: true, maint: true, path: '/' });
+		const row = page.locator('.s-mission');
+		check('★ 홈 배너에 "오늘의 미션 · 미리 보기" (기간 전이어도 관리자 · 개발자는)', await row.waitFor({ timeout: 5000 }).then(async () => (await row.textContent())?.includes('미리 보기'), () => false));
 		check('미리 보기로 물었다 (p_preview)', missionArgs?.p_preview === true, JSON.stringify(missionArgs));
 		await row.click();
 		check('창에 미리 보기 안내', await page.getByText('이벤트 시작 전 미리 보기예요').waitFor({ timeout: 3000 }).then(() => true, () => false));

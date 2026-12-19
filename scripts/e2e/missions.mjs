@@ -32,7 +32,7 @@ const M = (active) => active ? {
 	bonus: { reward: 20, claimed: false }, attend: null, signup: { reward: 50, claimed: false }
 } : { active: false, cookies: 0 };
 
-async function open(active) {
+async function open(active, path = '/') {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
 	const calls = [];
 	await ctx.route('https://fake-proj.supabase.co/**', async (route) => {
@@ -47,28 +47,34 @@ async function open(active) {
 		if (rpc === 'mission_claim') { const c = req.postDataJSON()?.p_code; return json(c === 'chat' ? { status: 'ok', reward: 10, cookies: 50 } : { status: 'not_done' }); }
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
 		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
-		if (rpc === 'my_achievements') return json({ items: [], featured: [], chosen: [] });
-		if (p === '/rest/v1/profiles') return json({ id: uid, nickname: '푸른고래', bio: '', interests: ['음악'], mbti: 'INFP', gender: 'm', want: 'f', status: 'active', suspended_until: null, verified: true, onboarded: true, allow_rematch: true, letters_open: true, manner_temp: 36.5, featured_badges: [] });
-		if (p === '/rest/v1/app_settings') return json({ is_open: true, notice: '', room_minutes: 5, msg_max_len: 500, max_open_rooms: 5 });
+		if (rpc === 'my_achievements') return json({ items: [], featured: [], chosen: [], nickname_tickets: 1 });
+		if (rpc === 'reroll_nickname') return json({ status: 'ok', nickname: '반짝여우', tickets: 0 });
+		if (p === '/rest/v1/profiles') return json({ id: uid, nickname: '푸른고래', bio: '', interests: ['음악'], mbti: 'INFP', gender: 'm', want: 'f', status: 'active', suspended_until: null, verified: true, onboarded: true, allow_rematch: true, letters_open: true, manner_temp: 36.5, featured_badges: [], cookies: 40 });
+		if (p === '/rest/v1/app_settings') return json({ is_open: true, notice: '', room_minutes: 5, msg_max_len: 500, max_open_rooms: 5, ...(active ? { xmas_from: iso(-86400), xmas_open_at: iso(2 * 86400), xmas_until: iso(7 * 86400) } : {}) });
 		if (rpc === 'heartbeat') return json({ server_now: iso() });
 		if (rpc) return json(null);
 		return json([]);
 	});
 	await ctx.addInitScript((s) => { try { localStorage.setItem('push-asked-v1', '1'); localStorage.setItem('sb-fake-proj-auth-token', JSON.stringify(s)); } catch {} }, session);
 	const page = await ctx.newPage();
-	await page.goto(BASE + '/me');
+	await page.goto(BASE + path);
 	await page.waitForTimeout(2500);
 	return { ctx, page, calls };
 }
 
 try {
-	console.log('[미션] 이벤트 기간');
+	console.log('[미션] 이벤트 기간 — 채팅 홈 배너');
 	{
 		const { ctx, page, calls } = await open(true);
-		const row = page.getByRole('button', { name: /오늘의 미션/ });
-		check('프로필에 "오늘의 미션" 줄', await row.waitFor({ timeout: 5000 }).then(() => true, () => false));
-		check('줄에 완료 수 · 쿠키', (await row.textContent())?.includes('2/3 · 쿠키 40개'), await row.textContent());
-		check('받을 보상이 있으면 점', (await page.locator('.mission .dot').count()) === 1);
+		const row = page.locator('.s-mission');
+		check('★ 홈 맨 위 배너 · 슬라이드 넷', await row.waitFor({ timeout: 5000 }).then(() => true, () => false) && (await page.locator('.xb .slide').count()) === 4);
+		check('미션 슬라이드: 완료 수 · 쿠키 그림 + 숫자', (await row.textContent())?.includes('2/3') && (await row.locator('[aria-label="쿠키 40개"]').count()) === 1, await row.textContent());
+		check('받을 보상이 있으면 점', (await page.locator('.s-mission .dot').count()) === 1);
+		await page.screenshot({ path: `${OUT}/xmas-home-banner.png` });
+		await page.waitForFunction(() => (document.querySelector('.xb .track')?.scrollLeft ?? 0) > 50, null, { timeout: 8000 }).catch(() => {});
+		check('★ 저절로 다음 슬라이드로', (await page.evaluate(() => document.querySelector('.xb .track').scrollLeft)) > 50);
+		await page.evaluate(() => document.querySelector('.xb .track').scrollTo({ left: 0 }));
+		await page.waitForTimeout(400);
 		await row.click();
 		await page.waitForTimeout(500);
 		check('창에 미션 셋', (await page.getByText('따뜻한 수다').count()) === 1 && (await page.getByText('산타처럼 새 친구 만나기').count()) === 1);
@@ -79,15 +85,34 @@ try {
 		const before = calls.filter((c) => c === 'my_missions').length;
 		await page.locator('li:has-text("산타처럼") .take').click();
 		await page.waitForTimeout(600);
-		check('받기 → 받음 · 쿠키 50개', (await page.locator('.got').count()) === 2 && (await page.getByText('50개').count()) >= 1);
+		check('받기 → 받음 · 쿠키 50', (await page.locator('.got').count()) === 2 && (await page.locator('[aria-label="쿠키 50개"]').count()) >= 1);
 		check('받기 뒤 다시 묻지 않는다', calls.filter((c) => c === 'my_missions').length === before);
-		check('받았다는 알림', (await page.getByText('쿠키 10개를 받았어요').count()) >= 1);
+		check('받았다는 알림', (await page.getByText('쿠키를 10개 받았어요').count()) >= 1);
 		await ctx.close();
 	}
 	console.log('[미션] 기간 밖');
 	{
-		const { ctx, page } = await open(false);
-		check('기간이 아니면 줄이 없다', (await page.getByRole('button', { name: /오늘의 미션/ }).count()) === 0);
+		const { ctx, page, calls } = await open(false);
+		check('기간이 아니면 배너가 없고 묻지도 않는다', (await page.locator('.xb').count()) === 0 && !calls.includes('my_missions'));
+		await ctx.close();
+	}
+	console.log('[프로필] 쿠키 · 닉네임 펜');
+	{
+		const { ctx, page, calls } = await open(true, '/me');
+		check('미션 줄은 프로필에 없다', (await page.locator('.s-mission').count()) === 0);
+		check('★ 매너 온도 오른쪽에 쿠키', (await page.locator('.temp .ck-box [aria-label="쿠키 40개"]').count()) === 1);
+		check('변경권 줄은 따로 없다', (await page.getByText('닉네임 랜덤 변경권').count()) === 0);
+		await page.getByRole('button', { name: '닉네임 바꾸기' }).click();
+		check('★ 가운데 창 "이름을 변경하시겠습니까?"', await page.getByRole('dialog').getByText('이름을 변경하시겠습니까?').waitFor({ timeout: 3000 }).then(() => true, () => false));
+		check('화면이 어두워진다', (await page.locator('.dim').count()) === 1);
+		await page.getByRole('button', { name: '닉네임 변경권' }).click();
+		check('★ "닉네임 변경권" 을 누르면 얻는 법', await page.getByText('금 뱃지를 딸 때마다 1장').isVisible());
+		await page.screenshot({ path: `${OUT}/nickname-dialog.png` });
+		await page.getByRole('button', { name: '변경권 1장으로 바꾸기' }).click();
+		check('★ 바꾸면 새 이름', await page.getByRole('dialog').getByText('반짝여우').waitFor({ timeout: 3000 }).then(() => true, () => false) && calls.includes('reroll_nickname'));
+		await page.getByRole('button', { name: '확인' }).click();
+		await page.waitForTimeout(400);
+		check('닫으면 프로필 이름도 바뀐다', (await page.locator('.nick').first().innerText()) === '반짝여우' && (await page.getByRole('dialog').count()) === 0);
 		await ctx.close();
 	}
 } finally {

@@ -424,7 +424,7 @@ try {
 	await page.locator('.sheet .item', { hasText: '취소' }).click(); await page.waitForTimeout(300);
 	await page.getByRole('button', { name: '메뉴' }).click(); await page.waitForTimeout(200);
 	await page.locator('.sheet .item', { hasText: '신고하기' }).click(); await page.waitForTimeout(300);
-	check('신고 시트: 사유 7개', (await page.locator('.reason').count()) === 7);
+	check('신고 시트: 사유 8개 (Phase 108 넷카마 포함)', (await page.locator('.reason').count()) === 8);
 	await page.locator('.reason', { hasText: '욕설' }).click();
 	await page.locator('.sheet .item.danger', { hasText: '신고하기' }).click();
 	await page.waitForURL(/\/letters$/, { timeout: 8000 }); await page.waitForTimeout(500);
@@ -890,9 +890,10 @@ try {
 		await p10.goto(`${BASE}/me`); await p10.locator('.uniform').waitFor(); await p10.waitForTimeout(400);
 		if (gender === 'm') {
 			const card = await p10.locator('.who').boundingBox();
-			const nameRow = p10.locator('.who a.list-row');
+			const nameRow = p10.locator('.who .list-row');
+			const row = await nameRow.boundingBox();
 			check('★ 이름 줄: 얼굴 · 이름 · "업적 1/2" (누르면 업적 화면) + 매너 온도 카드 · 낮게', (await p10.locator('.who .nick').innerText()) === '푸른고래' && (await nameRow.locator('.lr-sub').innerText()).includes('업적 1/2')
-				&& (await nameRow.getAttribute('href')) === '/me/achievements' && card.height < 200, JSON.stringify(card));
+				&& (await nameRow.locator('a.cover').getAttribute('href')) === '/me/achievements' && row.height < 100 && card.height < 300, JSON.stringify({ row, card }));
 			check('★ 남학생 교복 = 넥타이 · 대표 업적 1개는 깃의 배지, 남은 2칸은 "+"', (await p10.locator('.uniform').getAttribute('data-neck')) === 'tie'
 				&& (await p10.locator('.uniform button.pin').count()) === 1 && (await p10.locator('.uniform a.empty').count()) === 2);
 			check('"명성" 카드는 없다', (await p10.locator('.fame').count()) === 0);

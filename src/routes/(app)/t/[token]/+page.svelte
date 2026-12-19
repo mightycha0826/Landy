@@ -9,6 +9,7 @@
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import XmasTree from '$lib/ui/XmasTree.svelte';
 	import Ornament from '$lib/ui/Ornament.svelte';
+	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { S, errMsg, toast } from '$lib/state.svelte';
 	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addNote, dDay, viewTree, type TreeView } from '$lib/tree';
 
@@ -23,7 +24,7 @@
 	async function load() {
 		try {
 			const d = await viewTree(token);
-			if (d.status === 'ok' && d.own) return void goto('/tree', { replaceState: true });
+			if (d.status === 'ok' && d.own) return void goto('/letters', { replaceState: true });
 			data = d;
 		} catch {
 			failed = true;
@@ -58,7 +59,7 @@
 </script>
 
 <div class="topbar">
-	<BackButton href="/tree" history />
+	<BackButton href="/trees" history />
 	<span class="title">친구 트리</span>
 </div>
 
@@ -74,12 +75,13 @@
 		<p class="muted center">크리스마스 이벤트 기간이 아니에요</p>
 	{:else}
 		<div class="head">
+			<p class="kicker">MERRY CHRISTMAS</p>
 			<h1>{data.owner}님의 트리</h1>
-			<p class="muted">편지 <b class="num">{data.notes?.length ?? 0}</b>개 · 크리스마스에 열려요{days > 0 ? ` · D-${days}` : ''}</p>
+			<p class="muted">{#if days > 0}<span class="dday num">D-{days}</span>{/if}편지 <b class="num">{data.notes?.length ?? 0}</b>통 · 크리스마스에 열려요</p>
 		</div>
 		<XmasTree skin={data.skin ?? 'pine'} notes={data.notes ?? []} />
 		{#if left > 0}
-			<button class="btn" onclick={() => (writing = true)}>편지 달기</button>
+			<button class="btn xm-red" onclick={() => (writing = true)}>편지 달기</button>
 			<p class="muted center-s">익명으로 달려요 · 오늘 이 트리에 {left}통 더 달 수 있어요</p>
 		{:else}
 			<p class="muted center-s">오늘은 이 트리에 {DAILY_MAX}통을 다 달았어요. 내일 또 달아 주세요</p>
@@ -96,14 +98,14 @@
 					<button class="o" class:on={orn === o.code} role="radio" aria-checked={orn === o.code} onclick={() => (orn = o.code)}>
 						<Ornament code={o.code} size={34} />
 						<span class="ol">{o.label}</span>
-						<span class="op">{o.price ? `${o.price}쿠키` : '무료'}</span>
+						<span class="op">{#if o.price}<CookieAmount n={o.price} size={13} />{:else}무료{/if}</span>
 					</button>
 				{/each}
 			</div>
-			{#if price}<p class="muted small">가진 쿠키 <b class="num">{data.cookies ?? 0}개</b></p>{/if}
+			{#if price}<p class="muted small have">가진 쿠키 <CookieAmount n={data.cookies ?? 0} size={14} /></p>{/if}
 			<textarea class="field" bind:value={body} maxlength={NOTE_MAX} rows="5" placeholder="크리스마스에 열릴 편지를 적어 주세요" aria-label="편지"></textarea>
 			<p class="count num">{body.length}/{NOTE_MAX}</p>
-			<button class="btn" onclick={send} disabled={busy || !body.trim()} aria-busy={busy}>{busy ? '다는 중' : price ? `${price}쿠키로 달기` : '달기'}</button>
+			<button class="btn xm-red" onclick={send} disabled={busy || !body.trim()} aria-busy={busy}>{#if busy}다는 중{:else if price}<CookieAmount n={price} size={18} /> 로 달기{:else}달기{/if}</button>
 		</div>
 	</Sheet>
 {/if}
@@ -136,6 +138,27 @@
 		margin: 0;
 		font-size: 18px;
 		font-weight: 650;
+	}
+	.kicker {
+		margin: 0;
+		color: var(--xm-red);
+		font-size: 12px;
+		font-weight: 800;
+		letter-spacing: 0.14em;
+	}
+	.dday {
+		margin-right: 6px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--xm-red);
+		color: #fff;
+		font-size: 12px;
+		font-weight: 800;
+	}
+	.have {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.head {
 		display: flex;
@@ -171,7 +194,8 @@
 		background: var(--row);
 	}
 	.o.on {
-		border-color: #1f7a3a;
+		border-color: var(--xm-red);
+		background: color-mix(in srgb, var(--xm-red) 8%, var(--row));
 	}
 	.ol {
 		font-size: 12px;

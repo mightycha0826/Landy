@@ -42,11 +42,13 @@ async function open(state, path) {
 		if (rpc === 'tree_note_report') return json({ status: 'ok' });
 		if (rpc === 'tree_view') return json(state.view);
 		if (rpc === 'tree_note_add') return json(state.add ?? { status: 'ok', cookies: 0 });
+		if (rpc === 'tree_browse') { const off = req.postDataJSON().p_offset; return json({ status: 'ok', trees: off ? [] : [['김하나', 'pine', 3], ['박두리', 'snow', 0], ['이세나', 'night', 15]].map(([name, skin, count], i) => ({ token: TOKEN.slice(0, -1) + i, name, grade: 1, skin, count })) }); }
+		if (rpc === 'dm_mailbox') return json({ letters: [], folders: [] });
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
 		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
 		if (rpc === 'my_achievements') return json({ items: [], featured: [], chosen: [] });
 		if (p === '/rest/v1/profiles') return json({ id: uid, nickname: '푸른고래', bio: '', interests: ['음악'], mbti: 'INFP', gender: 'm', want: 'f', status: 'active', suspended_until: null, verified: true, onboarded: true, allow_rematch: true, letters_open: true, manner_temp: 36.5, featured_badges: [] });
-		if (p === '/rest/v1/app_settings') return json({ is_open: true, notice: '', room_minutes: 5, msg_max_len: 500, max_open_rooms: 5 });
+		if (p === '/rest/v1/app_settings') return json({ is_open: true, notice: '', room_minutes: 5, msg_max_len: 500, max_open_rooms: 5, ...(state.xmas === false ? {} : { xmas_from: iso(-86400), xmas_open_at: iso(3 * 86400), xmas_until: iso(7 * 86400) }) });
 		if (rpc === 'heartbeat') return json({ server_now: iso() });
 		if (rpc) return json(null);
 		return json([]);
@@ -66,7 +68,7 @@ try {
 		check('★ "내 트리 만들기" · 모양 3종', (await has(page, '내 트리 만들기')) && (await page.getByRole('radio').count()) === 3);
 		await page.getByRole('radio', { name: /별밤/ }).click();
 		await page.getByRole('button', { name: '이 모양으로 만들기' }).click();
-		check('★ 만들면 "편지 0개가 도착했어요"', await has(page, '개가 도착했어요'));
+		check('★ 만들면 "편지 0통이 도착했어요"', await has(page, '통이 도착했어요'));
 		check('고른 모양으로 저장', calls.some((c) => c.rpc === 'tree_save' && c.args?.p_skin === 'night'));
 		check('링크 보내기 단추', (await page.getByRole('button', { name: '내 트리 링크 보내기' }).count()) === 1);
 		await ctx.close();
@@ -105,7 +107,7 @@ try {
 		check('★ "노란자몽님의 트리" · 장식 3개', (await has(page, '노란자몽님의 트리')) && (await page.locator('.orn').count()) === 3);
 		check('오늘 2통 더', await has(page, '2통 더'));
 		await page.getByRole('button', { name: '편지 달기' }).click();
-		check('장식 7종 (무료 · 20쿠키)', (await page.getByRole('radio').count()) === 7 && (await page.getByText('20쿠키').count()) === 3);
+		check('장식 7종 (무료 · 20쿠키)', (await page.getByRole('radio').count()) === 7 && (await page.locator('.o [aria-label="쿠키 20개"]').count()) === 3);
 		await page.getByRole('radio', { name: /금종/ }).click();
 		await page.getByRole('textbox', { name: '편지' }).fill('메리 크리스마스! 올해 고마웠어');
 		await page.screenshot({ path: `${OUT}/tree-visit-write.png` });
@@ -119,6 +121,42 @@ try {
 		const view = { status: 'ok', own: false, owner: '노란자몽', skin: 'pine', open_at: iso(3 * 86400), cookies: 0, today: 3, notes: [] };
 		const { ctx, page } = await open({ mine: { active: false }, view }, `/t/${TOKEN}`);
 		check('3통 다 달면 달기 단추 대신 안내', (await has(page, '3통을 다 달았어요')) && (await page.getByRole('button', { name: '편지 달기' }).count()) === 0);
+		await ctx.close();
+	}
+	console.log('[트리] 익명편지 탭 = 내 트리');
+	{
+		const { ctx, page } = await open({ mine: { active: true, opened: false, open_at: iso(3 * 86400), tree: { token: TOKEN, skin: 'pine', notes: notes(3, false) } } }, '/letters');
+		check('★ 익명편지 탭을 누르면 트리가 바로', await has(page, '통이 도착했어요'));
+		const sw = page.getByRole('link', { name: '익명편지 쓰러가기' });
+		check('★ 왼쪽 위 작은 "익명편지 쓰러가기"', (await sw.count()) === 1 && (await sw.boundingBox()).x < 60);
+		check('친구 트리 꾸미러 가기 단추 · 링크 붙여 넣기 칸은 없다', (await page.getByRole('link', { name: '다른 친구 트리 꾸미러 가기' }).count()) === 1 && (await page.getByLabel('친구 트리 링크').count()) === 0);
+		await page.screenshot({ path: `${OUT}/tree-letters-tab.png` });
+		await sw.click();
+		await page.waitForURL(/mail=1/);
+		check('누르면 편지함 · 다시 트리로 가는 단추', await page.getByRole('link', { name: '내 크리스마스 트리로' }).waitFor({ timeout: 4000 }).then(() => true, () => false));
+		await ctx.close();
+	}
+	console.log('[트리] 기간이 아니면 익명편지 탭은 편지함');
+	{
+		const { ctx, page } = await open({ xmas: false, mine: { active: false } }, '/letters');
+		check('트리 대신 편지함', (await page.getByText('통이 도착했어요').count()) === 0 && (await page.getByRole('link', { name: '익명편지 쓰러가기' }).count()) === 0);
+		await ctx.close();
+	}
+	console.log('[트리] 친구 트리 둘러보기');
+	{
+		const { ctx, page, calls } = await open({ mine: { active: true } }, '/trees');
+		const cards = page.locator('.grid .card');
+		check('★ 실명 카드 · 한 줄에 둘', await cards.first().waitFor({ timeout: 4000 }).then(() => true, () => false) && (await cards.count()) === 3
+			&& (await cards.nth(0).boundingBox()).y === (await cards.nth(1).boundingBox()).y && (await cards.nth(2).boundingBox()).y > (await cards.nth(0).boundingBox()).y);
+		check('이름 · 편지 수', (await cards.nth(0).innerText()).includes('김하나') && (await cards.nth(2).innerText()).includes('15통'));
+		await page.screenshot({ path: `${OUT}/tree-browse.png`, fullPage: true });
+		await page.getByLabel('이름으로 찾기').fill('하나');
+		await page.getByLabel('이름으로 찾기').press('Enter');
+		await page.waitForTimeout(500);
+		check('이름으로 찾기 → 서버에 검색어', calls.some((c) => c.rpc === 'tree_browse' && c.args?.p_q === '하나'));
+		await cards.first().click();
+		await page.waitForURL(/\/t\//);
+		check('누르면 그 트리로', page.url().includes('/t/'));
 		await ctx.close();
 	}
 	console.log('[트리] 없는 트리');

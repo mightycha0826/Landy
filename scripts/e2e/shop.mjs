@@ -60,7 +60,7 @@ async function open(state, path) {
 	return { ctx, page, calls };
 }
 const has = (page, t) => page.getByText(t).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
-const price = (page, n) => page.locator('.item button', { hasText: `쿠키 ${n}개` });
+const price = (page, n) => page.getByRole('button', { name: `쿠키 ${n}개로 사기` });
 const wp = (page) => page.evaluate(() => document.documentElement.dataset.wp ?? null);
 
 try {
@@ -73,12 +73,12 @@ try {
 	console.log('[상점] 사기 · 끼기');
 	{
 		const { ctx, page, calls } = await open({ shop: { open: true, cookies: 300, items: items() } }, '/shop');
-		check('★ 가진 쿠키 · 상품 6개', (await has(page, '가진 쿠키')) && (await page.locator('.item').count()) === 6);
+		check('★ 가진 쿠키 · 상품 6개', (await page.locator('.bal [aria-label="쿠키 300개"]').waitFor({ timeout: 4000 }).then(() => true, () => false)) && (await page.locator('.item').count()) === 6);
 		check('쿠키 300개로 다 살 수 있다 (300까지 열림)', (await price(page, 300).isEnabled()) && (await price(page, 250).isEnabled()));
 		await price(page, 200).click();
 		check('★ 배경화면을 사면 바로 낀다 (화면 뒤에 깔림)', (await has(page, '사서 바로 꼈어요')) && (await wp(page)) === 'wp_snow_night'
 			&& calls.some((c) => c.rpc === 'shop_buy' && c.args?.p_code === 'wp_snow_night'));
-		check('쿠키가 줄고, 남은 쿠키로 못 사는 것은 잠긴다', (await has(page, '100')) && (await price(page, 120).isDisabled()) && (await price(page, 100).isEnabled()));
+		check('쿠키가 줄고, 남은 쿠키로 못 사는 것은 잠긴다', (await page.locator('.bal [aria-label="쿠키 100개"]').count()) === 1 && (await price(page, 120).isDisabled()) && (await price(page, 100).isEnabled()));
 		await page.screenshot({ path: `${OUT}/shop-bought.png`, fullPage: true });
 		await page.getByRole('button', { name: '끼는 중 · 빼기' }).click();
 		await page.waitForFunction(() => !document.documentElement.dataset.wp);

@@ -8627,7 +8627,8 @@ begin
   if not found then return jsonb_build_object('status', 'not_found'); end if;
   select * into s from public.app_settings where id;
   return jsonb_build_object('status', 'ok', 'own', t.owner_id = me, 'skin', t.skin,
-    'owner', (select p.nickname from public.profiles p where p.id = t.owner_id),
+    -- 주인은 실명 (Phase 121 — 실명으로 둘러보고 찾아오므로, 익명 닉네임과 잇지 않는다)
+    'owner', coalesce((select n.name from private.person(t.owner_id) n), '친구'),
     'open_at', s.xmas_open_at, 'server_now', now(),
     'cookies', (select p.cookies from public.profiles p where p.id = me),
     'today', (select count(*) from private.tree_notes n where n.owner_id = t.owner_id and n.sender_id = me and n.created_at >= v_day),
@@ -9057,4 +9058,38 @@ revoke all on function public.my_titles(), public.title_equip(text) from public,
 grant execute on function public.my_titles(), public.title_equip(text) to authenticated;
 revoke all on function public.admin_grant_title(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.admin_grant_title(uuid, uuid, text) to service_role;
+notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 121 — 친구 트리 둘러보기 (실명)
+--
+--  · 익명편지 탭이 이벤트 기간에는 내 트리로 열리고, "다른 친구 트리 꾸미러 가기" 로 트리를 만든 학생들을 실명으로 둘러본다.
+--    tree_browse(검색어, 건너뛸 수, 미리 보기) — 이름순 20명씩. 편지를 막아 둔 학생(letters_open 끔) · 정지 · 차단 사이 · 나는 빠진다.
+--  · 트리는 이제 실명으로 찾아가므로 트리 화면의 주인 이름도 실명이다 (tree_view.owner) — 익명 닉네임과 실명이 이어지지 않게.
+--  (tree_view 는 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261220200000_tree_browse_phase121.sql 을 실행한다 (Phase 113 다음에, 여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+create or replace function public.tree_browse(p_q text default '', p_offset int default 0, p_preview boolean default false)
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
+declare me uuid := auth.uid(); v_q text := btrim(coalesce(p_q, ''));
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  if not private.xmas_live(p_preview) then return jsonb_build_object('status', 'closed'); end if;
+  return jsonb_build_object('status', 'ok', 'trees', coalesce((
+    select jsonb_agg(jsonb_build_object('token', x.token, 'name', x.name, 'grade', x.grade, 'skin', x.skin, 'count', x.cnt) order by x.name, x.token)
+      from (select t.token, t.skin, n.name, n.grade,
+                   (select count(*) from private.tree_notes tn where tn.owner_id = t.owner_id and not tn.hidden and not tn.removed) as cnt
+              from private.trees t
+              join public.profiles p on p.id = t.owner_id
+              cross join lateral private.person(p.id) n
+             where t.owner_id <> me and p.letters_open and p.onboarded and p.status = 'active'
+               and (p.suspended_until is null or p.suspended_until <= now())
+               and n.name is not null and (v_q = '' or n.name like '%' || v_q || '%')
+               and not private.blocked_between(me, p.id)
+             order by n.name, t.token
+             offset greatest(coalesce(p_offset, 0), 0) limit 20) x), '[]'::jsonb));
+end
+$fn$;
+revoke all on function public.tree_browse(text, int, boolean) from public, anon;
+grant execute on function public.tree_browse(text, int, boolean) to authenticated;
 notify pgrst, 'reload schema';

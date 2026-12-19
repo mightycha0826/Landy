@@ -17,6 +17,7 @@
 	import { botApi, type BotStart } from '$lib/bot/api';
 	import { BOT_AFTER_MS, randomAlias } from '$lib/bot/persona';
 	import PinnedStories from '$lib/chat/PinnedStories.svelte';
+	import XmasBanner from '$lib/xmas/XmasBanner.svelte';
 	import RoomList from '$lib/chat/RoomList.svelte';
 	import RoomMenu from '$lib/chat/RoomMenu.svelte';
 	import RateQueue from '$lib/chat/RateQueue.svelte';
@@ -199,6 +200,9 @@
 			</span>
 		</div>
 	{/if}
+
+	<!-- 크리스마스 배너 (Phase 121) — 오늘의 미션 · 내 트리 · 친구 트리 · 쿠키 상점, 저절로 넘어간다 -->
+	<XmasBanner />
 
 	<PinnedStories rooms={pinnedRooms} onmenu={(r) => (menuFor = r)} />
 

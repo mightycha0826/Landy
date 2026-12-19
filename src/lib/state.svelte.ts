@@ -205,7 +205,7 @@ export async function loadProfile() {
 	// ★ select('*') 를 쓰지 않는다. 항상 명시 컬럼.
 	const { data, error } = await supabase
 		.from('profiles')
-		.select('id, nickname, bio, interests, mbti, gender, want, status, suspended_until, verified, onboarded, allow_rematch, letters_open, manner_temp, letters_recommend, letter_badge_order')
+		.select('id, nickname, bio, interests, mbti, gender, want, status, suspended_until, verified, onboarded, allow_rematch, letters_open, manner_temp, letters_recommend, letter_badge_order, cookies')
 		.eq('id', uid)
 		.maybeSingle();
 	if (error) throw error;
@@ -250,7 +250,7 @@ async function loadSettings() {
 	const AI = 'ai_moderation, ai_chat, ai_chat_per_user';
 	const MAINT = 'maintenance, maintenance_msg, maintenance_until';
 	const cols = `${SETTINGS_COLS}, ${AI}, letters_gate, letters_gate_min, ${MAINT}, maintenance_at, badge_instagram`;
-	let { data, error } = await read(`${cols}, club_badges`);
+	let { data, error } = await read(`${cols}, club_badges, xmas_from, xmas_open_at, xmas_until`);
 	// Phase 91 열(club_badges)이 실DB 에 아직 없으면(42703) 빼고 다시 — SQL 보다 앱이 먼저 배포돼도 열리게 (동아리 뱃지는 숨김)
 	if (error?.code === '42703') ({ data, error } = await read(cols));
 	if (error) throw error;

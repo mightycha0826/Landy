@@ -5,6 +5,7 @@
 	 */
 	import BackButton from '$lib/ui/BackButton.svelte';
 	import Avatar from '$lib/ui/Avatar.svelte';
+	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { rpc } from '$lib/rpc';
 	import { DEV_SERVER } from '$lib/devServer';
 	import { S, errMsg, toast } from '$lib/state.svelte';
@@ -85,8 +86,8 @@
 </script>
 
 <div class="topbar">
-	<BackButton href="/me" history />
-	<span class="title">쿠키 상점</span>
+	<BackButton href="/" history />
+	<h1 class="title">쿠키 상점</h1>
 </div>
 
 <div class="page shop">
@@ -98,9 +99,10 @@
 	{:else if !shop.open}
 		<p class="muted center">크리스마스 이벤트가 시작되면 열려요</p>
 	{:else}
-		<div class="head">
-			<h1>가진 쿠키 <span class="num">{shop.cookies}</span>개</h1>
-			<p class="muted">크리스마스 한정 · 1월 1일까지 팔아요. 산 것은 그 뒤에도 계속 써요</p>
+		<div class="hero">
+			<p class="kicker">CHRISTMAS SHOP</p>
+			<p class="bal"><CookieAmount n={shop.cookies} size={30} /></p>
+			<p class="hs">크리스마스 한정 · 1월 1일까지 팔아요. 산 것은 그 뒤에도 계속 써요</p>
 		</div>
 		{#each groups as g (g.kind)}
 			<section>
@@ -120,7 +122,7 @@
 							{#if it.owned}
 								<button class="btn-ghost sm" onclick={() => toggle(it)} disabled={!!busy} aria-pressed={it.equipped}>{it.equipped ? '끼는 중 · 빼기' : '끼기'}</button>
 							{:else if it.on_sale}
-								<button class="btn sm" onclick={() => buy(it)} disabled={!!busy || shop.cookies < it.price} aria-busy={busy === it.code}>쿠키 <span class="num">{it.price}</span>개</button>
+								<button class="btn xm-red sm" onclick={() => buy(it)} disabled={!!busy || shop.cookies < it.price} aria-busy={busy === it.code} aria-label="쿠키 {it.price}개로 사기"><CookieAmount n={it.price} size={15} /></button>
 							{:else}
 								<span class="muted small">판매 끝</span>
 							{/if}
@@ -146,16 +148,37 @@
 		height: 360px;
 		border-radius: 24px;
 	}
-	.head {
+	.hero {
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 6px;
+		padding: 20px 18px;
+		border-radius: 22px;
+		overflow: hidden;
+		color: #fff;
+		background:
+			radial-gradient(circle, rgb(255 255 255 / 0.5) 1px, transparent 1.6px) 0 0 / 34px 34px,
+			radial-gradient(circle, rgb(255 255 255 / 0.3) 0.8px, transparent 1.3px) 17px 12px / 34px 34px,
+			linear-gradient(135deg, var(--xm-night), #22346b);
 	}
-	h1 {
+	.kicker {
 		margin: 0;
-		font-size: 22px;
-		font-weight: 700;
-		letter-spacing: -0.03em;
+		color: var(--xm-gold);
+		font-size: 12px;
+		font-weight: 800;
+		letter-spacing: 0.14em;
+	}
+	.bal {
+		margin: 0;
+		font-size: 30px;
+		font-weight: 800;
+		letter-spacing: -0.02em;
+	}
+	.hs {
+		margin: 0;
+		font-size: 13px;
+		opacity: 0.8;
 	}
 	h2 {
 		margin: 0;
@@ -185,7 +208,8 @@
 		border: 2px solid transparent;
 	}
 	.item.on {
-		border-color: var(--accent);
+		border-color: var(--xm-green);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--xm-green) 18%, transparent);
 	}
 	.wp-swatch {
 		width: 100%;

@@ -22,6 +22,8 @@ export type Profile = {
 	letters_recommend?: boolean;
 	/** 편지 찾기 · 추천에 보이는 내 뱃지 순서 — 내 순서 / 무작위 (Phase 84) */
 	letter_badge_order?: 'mine' | 'random';
+	/** 쿠키 잔액 (Phase 109) */
+	cookies?: number;
 };
 
 export type Settings = {
@@ -53,5 +55,9 @@ export type Settings = {
 	badge_instagram?: string | null;
 	/** Phase 91 — 동아리 뱃지 출시 (꺼져 있으면 학생 화면에서 숨김, lib/achievements.ts noClubs). SQL 전 실DB 면 없음 */
 	club_badges?: boolean;
+	/** 크리스마스 기간 (Phase 109) — 열리는 · 트리 공개 · 끝나는 시각. 탭 · 배너가 요청 없이 기간을 안다 */
+	xmas_from?: string | null;
+	xmas_open_at?: string | null;
+	xmas_until?: string | null;
 };
 

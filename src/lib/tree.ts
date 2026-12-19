@@ -1,5 +1,6 @@
 import { rpc } from './rpc';
 import { DEV_SERVER } from './devServer';
+import { S } from './state.svelte';
 
 /**
  * 내 트리에 편지를 달아줘 (Phase 113) — 화면을 열 때 한 번 읽고, 쓰기는 누를 때만.
@@ -54,6 +55,19 @@ export const hideNote = (id: number) => rpc<boolean>('tree_note_hide', { p_id: i
 /** 받은 트리 편지 신고 (Phase 120) — 그 편지는 숨고 보낸 사람은 차단된다 */
 export const reportNote = (id: number, reason: string, note: string) =>
 	rpc<{ status: 'ok' | 'already' | 'not_found' }>('tree_note_report', { p_id: id, p_reason: reason, p_note: note });
+
+/** 크리스마스 이벤트 중인가 — 설정에 실린 기간으로 (요청 없이). 개발자 서버의 관리자 · 개발자는 미리 보기로 늘 (Phase 119) */
+export function xmasActive() {
+	if (DEV_SERVER && S.devAccess) return true;
+	const s = S.settings;
+	if (!s?.xmas_from || !s.xmas_until) return false;
+	return S.now >= Date.parse(s.xmas_from) && S.now < Date.parse(s.xmas_until);
+}
+
+/** 친구 트리 둘러보기 (Phase 121) — 실명 · 이름순 20명씩 */
+export type TreeCard = { token: string; name: string; grade: number | null; skin: Skin; count: number };
+export const browseTrees = (q: string, offset: number) =>
+	rpc<{ status: 'ok' | 'closed'; trees?: TreeCard[] }>('tree_browse', { p_q: q, p_offset: offset, ...pv });
 
 export const treeLink = (origin: string, token: string) => `${origin}/t/${token}`;
 /** 붙여 넣은 링크 · 글에서 트리 토큰을 찾는다 */

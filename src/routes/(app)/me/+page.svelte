@@ -4,8 +4,8 @@
 	import Uniform from '$lib/ui/Uniform.svelte';
 	import BadgeDetail from '$lib/ui/BadgeDetail.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
-	import NicknameTicket from '$lib/ui/NicknameTicket.svelte';
-	import XmasMissions from '$lib/ui/XmasMissions.svelte';
+	import NicknameDialog from '$lib/ui/NicknameDialog.svelte';
+	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import TitlePicker from '$lib/ui/TitlePicker.svelte';
 	import {
 		featuredError,
@@ -34,6 +34,7 @@
 	 */
 
 	let busy = $state(false);
+	let nickOpen = $state(false); // 닉네임 바꾸기 창 (Phase 121 — 닉네임 옆 펜)
 
 	// ── 명성 (Phase 31) — 대표 업적 3개 · 모은 업적 수. 이름 카드의 "업적 n/m" 을 누르면 업적 전체 ──
 	// 대표 업적은 교복 깃에 단 배지 (Phase 60). 배지를 누르면 어떻게 얻는지 · 등급 기준 · 대표에서 내리기
@@ -195,20 +196,30 @@
 	{#if S.profile?.nickname}
 		<!-- 나 — 얼굴 · 이름 · 업적 수 줄(누르면 업적 전체), 아래 회색 카드에 매너 온도 -->
 		<section class="who">
-			<a class="list-row tall" href="/me/achievements" aria-label="{S.profile.nickname}{fame ? `, 업적 ${earned}/${fame.items.length} · 전체 보기` : ''}">
+			<div class="list-row tall me-row">
+				<!-- 줄 전체가 업적 화면으로 (덮개 링크) — 펜만 따로 눌린다. 줄 80 높이 전체가 누름 영역이라 가운데에 펜이 얹혀도 괜찮다 (누름 영역 검사 제외) -->
+				<a class="cover" data-hit-exempt href="/me/achievements" aria-label="{S.profile.nickname}{fame ? `, 업적 ${earned}/${fame.items.length} · 전체 보기` : ''}"></a>
 				<Avatar name={S.profile.nickname} size={64} online frame={S.frame} />
 				<span class="lr-mid">
-					<span class="nick">{S.profile.nickname}</span>
+					<span class="nick-line">
+						<span class="nick">{S.profile.nickname}</span>
+						<button class="pen" onclick={() => (nickOpen = true)} aria-label="닉네임 바꾸기">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L15.8 5a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.7 18.5zM13.8 7l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" /></svg>
+						</button>
+					</span>
 					{#if S.title}<span class="title-chip">{S.title}</span>{/if}
 					{#if fame}<span class="lr-sub num">업적 {earned}/{fame.items.length}</span>{/if}
 				</span>
 				<svg class="lr-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-			</a>
-			<div class="g-card temp"><MannerTemp temp={S.profile.manner_temp} /></div>
-			{#if fame?.nickname_tickets}
-				<NicknameTicket tickets={fame.nickname_tickets} onused={(left) => { if (fame) fame = { ...fame, nickname_tickets: left }; }} />
-			{/if}
-			<XmasMissions />
+			</div>
+			<div class="g-card temp">
+				<div class="mt"><MannerTemp temp={S.profile.manner_temp} /></div>
+				<!-- 쿠키 (Phase 121) — 매너 온도 오른쪽 빈자리. 누르면 쿠키 상점 -->
+				<a class="ck-box" href="/shop" aria-label="쿠키 {S.profile.cookies ?? 0}개, 쿠키 상점">
+					<span class="ck-l">쿠키</span>
+					<CookieAmount n={S.profile.cookies ?? 0} size={22} />
+				</a>
+			</div>
 			<TitlePicker />
 		</section>
 	{/if}
@@ -307,6 +318,10 @@
 	{/if}
 </div>
 
+{#if nickOpen}
+	<NicknameDialog tickets={fame?.nickname_tickets ?? 0} onclose={() => (nickOpen = false)} onused={(left) => { if (fame) fame = { ...fame, nickname_tickets: left }; }} />
+{/if}
+
 <style>
 	.me {
 		padding-bottom: 0; /* 아래쪽 안전영역은 탭바가 맡는다 */
@@ -342,7 +357,65 @@
 		text-overflow: ellipsis;
 	}
 	.who .temp {
+		display: flex;
+		align-items: stretch;
+		gap: 14px;
 		padding: 14px 16px;
+	}
+	.mt {
+		flex: 1;
+		min-width: 0;
+	}
+	.ck-box {
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-width: 76px;
+		padding-left: 14px;
+		border-left: 1px solid var(--line);
+		font-size: 20px;
+		font-weight: 750;
+	}
+	.ck-l {
+		color: var(--text-2);
+		font-size: 12px;
+		font-weight: 650;
+	}
+	.me-row {
+		position: relative;
+	}
+	.cover {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+	}
+	.nick-line {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+	}
+	.pen {
+		position: relative;
+		z-index: 1;
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		margin: -8px -6px; /* 누름 영역 44 — 보이는 자리는 이름 옆에 붙게 */
+		border-radius: 50%;
+		color: var(--text-2);
+	}
+	.pen:active {
+		background: var(--row);
+	}
+	.pen svg {
+		width: 18px;
+		height: 18px;
 	}
 	.dress {
 		margin: 14px 0 0;
