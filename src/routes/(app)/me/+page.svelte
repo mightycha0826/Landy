@@ -6,6 +6,7 @@
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import NicknameTicket from '$lib/ui/NicknameTicket.svelte';
 	import XmasMissions from '$lib/ui/XmasMissions.svelte';
+	import TitlePicker from '$lib/ui/TitlePicker.svelte';
 	import {
 		featuredError,
 		featuredOf,
@@ -198,6 +199,7 @@
 				<Avatar name={S.profile.nickname} size={64} online frame={S.frame} />
 				<span class="lr-mid">
 					<span class="nick">{S.profile.nickname}</span>
+					{#if S.title}<span class="title-chip">{S.title}</span>{/if}
 					{#if fame}<span class="lr-sub num">업적 {earned}/{fame.items.length}</span>{/if}
 				</span>
 				<svg class="lr-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -207,6 +209,7 @@
 				<NicknameTicket tickets={fame.nickname_tickets} onused={(left) => { if (fame) fame = { ...fame, nickname_tickets: left }; }} />
 			{/if}
 			<XmasMissions />
+			<TitlePicker />
 		</section>
 	{/if}
 
@@ -318,6 +321,16 @@
 	.who a {
 		color: inherit;
 		text-decoration: none;
+	}
+	/* 칭호 (Phase 111) */
+	.title-chip {
+		align-self: flex-start;
+		padding: 1px 8px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		color: var(--accent);
+		font-size: 12px;
+		font-weight: 700;
 	}
 	.nick {
 		overflow: hidden;

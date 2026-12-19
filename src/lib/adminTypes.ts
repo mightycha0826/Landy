@@ -302,6 +302,7 @@ export const ACTION_LABEL: Record<string, string> = {
 	grant_badge: '특별 업적 줌',
 	grant_nickname_tickets: '닉네임 변경권 줌',
 	grant_cookies: '쿠키 주기 · 빼기',
+	grant_title: '칭호 주기',
 	remove_tree_note: '트리 편지 내리기',
 	restore_tree_note: '트리 편지 다시 보이기',
 	revoke_badge: '특별 업적 거둠',

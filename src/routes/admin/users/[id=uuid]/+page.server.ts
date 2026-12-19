@@ -102,6 +102,19 @@ export const actions: Actions = {
 		return { done: n > 0 ? `쿠키 ${n}개를 줬어요` : `쿠키 ${-n}개를 뺐어요` };
 	},
 
+	// 칭호 주기 (Phase 111) — 운영진 누구나, 기록에 남는다
+	title: async ({ params, request, locals }) => {
+		const code = String((await request.formData()).get('code') ?? '');
+		if (!/^[a-z0-9_]{1,30}$/.test(code)) return fail(400, { error: '칭호를 골라 주세요' });
+		try {
+			const ok = await adminRpc<boolean>('admin_grant_title', { p_staff: locals.staff!.id, p_user: params.id, p_code: code });
+			if (!ok) return fail(400, { error: '이미 가진 칭호예요' });
+		} catch (e) {
+			return friendly(e);
+		}
+		return { done: '칭호를 줬어요' };
+	},
+
 	// 특별 업적 주기 · 거두기 (Phase 44) — 운영진 누구나, 기록에 남는다
 	badge: async ({ params, request, locals }) => {
 		const f = await request.formData();

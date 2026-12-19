@@ -65,6 +65,9 @@
 	// 쿠키 (Phase 109) — 양수면 주기, 음수면 빼기
 	let cookieN = $state(50);
 	const askCookies = confirmed(() => (cookieN < 0 ? `이 학생의 쿠키 ${-cookieN}개를 뺄까요?` : `이 학생에게 쿠키 ${cookieN}개를 줄까요?`) + ' 기록에 남습니다.');
+	// 칭호 (Phase 111) — 운영진이 주는 것 (뱃지 · 상점 칭호도 줄 수 있다)
+	let titleCode = $state('tt_landy_helper');
+	const askTitle = confirmed(() => '이 학생에게 칭호를 줄까요? 기록에 남습니다.');
 	const COOKIE_REASON: Record<string, string> = { staff: '운영진', mission: '미션', attend: '출석', shop: '상점', signup: '가입 선물', tree: '트리', gift: '선물' };
 </script>
 
@@ -272,6 +275,16 @@
 					<button class="btn sm-inline">{cookieN < 0 ? '빼기' : '주기'}</button>
 				</form>
 				<p class="a-hint">빼려면 음수로 적어요. 가진 것보다 많이 뺄 수는 없어요.</p>
+				<form class="tickets" method="POST" action="?/title" use:enhance={askTitle}>
+					<select class="field" name="code" bind:value={titleCode} aria-label="줄 칭호">
+						<option value="tt_landy_helper">랜디 도우미</option>
+						<option value="tt_regular">산타의 단골</option>
+						<option value="tt_santa_helper">산타의 조수</option>
+						<option value="tt_rudolph">개근 루돌프</option>
+						<option value="tt_tree_star">인기 트리</option>
+					</select>
+					<button class="btn sm-inline">칭호 주기</button>
+				</form>
 				{#if data.cookies.recent.length}
 					<ul class="cookie-log">
 						{#each data.cookies.recent as r, i (i)}

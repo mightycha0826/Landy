@@ -9,7 +9,7 @@
 	import { DEV_SERVER } from '$lib/devServer';
 	import { S, errMsg, toast } from '$lib/state.svelte';
 
-	type Item = { code: string; kind: 'wallpaper' | 'frame'; title: string; price: number; on_sale: boolean; owned: boolean; equipped: boolean };
+	type Item = { code: string; kind: 'wallpaper' | 'frame' | 'title'; title: string; price: number; on_sale: boolean; owned: boolean; equipped: boolean };
 	type Shop = { open: boolean; cookies: number; items: Item[] };
 	type Buy = { status: 'ok' | 'owned' | 'not_enough_cookies' | 'sold_out' | 'not_found' | 'closed' | 'not_eligible'; cookies?: number };
 	const pv = DEV_SERVER ? { p_preview: true } : {};
@@ -29,7 +29,8 @@
 		if (!shop) return;
 		for (const x of shop.items) if (x.kind === it.kind) x.equipped = on && x.code === it.code;
 		if (it.kind === 'wallpaper') S.wallpaper = on ? it.code : null;
-		else S.frame = on ? it.code : null;
+		else if (it.kind === 'frame') S.frame = on ? it.code : null;
+		else S.title = on ? it.title.replace(/^칭호 · /, '') : null; // 칭호 (Phase 111)
 	}
 
 	async function buy(it: Item) {
@@ -76,7 +77,8 @@
 		shop
 			? [
 					{ kind: 'wallpaper', title: '배경화면', note: '나에게만 보여요 · 홈 · 편지함 · 대화 뒤', items: shop.items.filter((i) => i.kind === 'wallpaper') },
-					{ kind: 'frame', title: '프로필 테두리', note: '대화 상대도 내 프로필에서 봐요', items: shop.items.filter((i) => i.kind === 'frame') }
+					{ kind: 'frame', title: '프로필 테두리', note: '대화 상대도 내 프로필에서 봐요', items: shop.items.filter((i) => i.kind === 'frame') },
+					{ kind: 'title', title: '칭호', note: '닉네임 옆에 붙어요 · 대화 상대와 익명 친구들에게 보여요', items: shop.items.filter((i) => i.kind === 'title') }
 				]
 			: []
 	);
@@ -109,6 +111,8 @@
 						<div class="g-card item" class:on={it.equipped}>
 							{#if it.kind === 'wallpaper'}
 								<span class="wp-swatch" data-wp={it.code} aria-hidden="true"></span>
+							{:else if it.kind === 'title'}
+								<span class="face" aria-hidden="true"><span class="tchip">{it.title.replace(/^칭호 · /, '')}</span></span>
 							{:else}
 								<span class="face" aria-hidden="true"><Avatar name={S.profile?.nickname ?? '나'} size={52} frame={it.code} /></span>
 							{/if}
@@ -194,6 +198,14 @@
 		display: grid;
 		place-items: center;
 		height: 86px;
+	}
+	.tchip {
+		padding: 4px 10px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		color: var(--accent);
+		font-size: 13px;
+		font-weight: 700;
 	}
 	.name {
 		font-size: 13px;

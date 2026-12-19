@@ -1503,7 +1503,9 @@ begin
                             'dev_access', exists (select 1 from private.staff s where s.user_id = u.id and s.role in ('admin', 'developer')),
                             -- Phase 112 — 쿠키 상점에서 산 것 중 지금 낀 배경화면 · 프로필 테두리 (없으면 null)
                             'wallpaper', private.equipped_item(u.id, 'wallpaper'),
-                            'frame', private.equipped_item(u.id, 'frame'))
+                            'frame', private.equipped_item(u.id, 'frame'),
+                            -- Phase 111 — 단 칭호 (글, 없으면 null)
+                            'title', private.title_of(u.id))
     from auth.users u cross join lateral private.person(u.id) p
    where u.id = auth.uid());
 end
@@ -1640,7 +1642,8 @@ begin
                             where a.user_id = v_other and private.badge_chat_visible(p.badge_chat, d.code, d.category)),
            'online',      coalesce(up.online_until > now(), false),
            -- 프로필 테두리 (Phase 112 — 쿠키 상점)
-           'frame',       private.equipped_item(v_other, 'frame'))
+           'frame',       private.equipped_item(v_other, 'frame'),
+           'title',       private.title_of(v_other))  -- 칭호 (Phase 111)
     into v
     from public.rooms r
     join public.profiles p on p.id = v_other
@@ -7559,6 +7562,7 @@ begin
            'mbti',        x.mbti,
            'manner_temp', x.manner_temp,
            'badges',      private.featured_for(x.id, 'chat'),
+           'title',       private.title_of(x.id),  -- 칭호 (Phase 111)
            'online',      coalesce((select up.online_until > now() from public.user_presence up where up.user_id = x.id), false)))
     into v from x join c on c.target = x.id;
   return coalesce(v, '[]'::jsonb);
@@ -8484,6 +8488,7 @@ begin
   if not private.cookie_add(me, v_reward, v_reason, v_ref) then
     return jsonb_build_object('status', 'already', 'cookies', (select cookies from public.profiles where id = me));
   end if;
+  if p_code = 'all' then perform private.bump(me, 'xmas26_mission'); end if;  -- 2026 개근 루돌프 뱃지 (Phase 111)
   return jsonb_build_object('status', 'ok', 'reward', v_reward, 'cookies', (select cookies from public.profiles where id = me));
 end
 $fn$;
@@ -8673,6 +8678,9 @@ begin
     values (t.owner_id, me, coalesce(v_alias, public.random_alias()), p_ornament, v_body)
     returning id into v_id;
   if v_price > 0 then perform private.cookie_add(me, -v_price, 'ornament', v_id::text); end if;
+  -- 크리스마스 뱃지 (Phase 111) — 받은 사람은 트리, 단 사람은 산타
+  perform private.bump(t.owner_id, 'xmas26_tree');
+  perform private.bump(me, 'xmas26_santa');
   if (select count(*) from private.tree_notes n where n.owner_id = t.owner_id and not n.hidden) >= 10 then
     perform private.cookie_add(t.owner_id, 50, 'tree10', '');
   end if;
@@ -8861,7 +8869,10 @@ begin
     'cookies', (select p.cookies from public.profiles p where p.id = me),
     'items', coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'kind', i.kind, 'title', i.title, 'price', i.price,
                                  'on_sale', i.limited_until is null or now() < i.limited_until,
-                                 'owned', u.code is not null, 'equipped', coalesce(u.equipped, false)) order by i.kind desc, i.ord)
+                                 'owned', u.code is not null,
+                                 -- 칭호(Phase 111)는 칭호 표에서 단다
+                                 'equipped', case when i.kind = 'title' then coalesce((select t.equipped from private.user_titles t where t.user_id = me and t.code = i.code), false)
+                                                  else coalesce(u.equipped, false) end) order by i.kind desc, i.ord)
                          from private.shop_items i left join private.user_items u on u.user_id = me and u.code = i.code), '[]'::jsonb));
 end
 $fn$;
@@ -8885,8 +8896,14 @@ begin
   if i.limited_until is not null and now() >= i.limited_until then return jsonb_build_object('status', 'sold_out'); end if;
   if p.cookies < i.price then return jsonb_build_object('status', 'not_enough_cookies', 'cookies', p.cookies); end if;
   if not private.cookie_add(me, -i.price, 'shop', i.code) then return jsonb_build_object('status', 'owned', 'cookies', p.cookies); end if;
-  update private.user_items set equipped = false where user_id = me and kind = i.kind and equipped;
-  insert into private.user_items (user_id, code, kind, equipped) values (me, i.code, i.kind, true);
+  if i.kind = 'title' then  -- 칭호 (Phase 111) — 칭호 표에 넣고 바로 단다
+    insert into private.user_items (user_id, code, kind, equipped) values (me, i.code, i.kind, false);
+    insert into private.user_titles (user_id, code) values (me, i.code) on conflict do nothing;
+    perform public.title_equip(i.code);
+  else
+    update private.user_items set equipped = false where user_id = me and kind = i.kind and equipped;
+    insert into private.user_items (user_id, code, kind, equipped) values (me, i.code, i.kind, true);
+  end if;
   return jsonb_build_object('status', 'ok', 'cookies', (select cookies from public.profiles where id = me));
 end
 $fn$;
@@ -8899,6 +8916,7 @@ begin
   if me is null then raise exception 'unauthenticated'; end if;
   select * into u from private.user_items where user_id = me and code = p_code;
   if not found then return false; end if;
+  if u.kind = 'title' then return public.title_equip(case when coalesce(p_on, false) then p_code end); end if;  -- Phase 111
   if coalesce(p_on, false) then
     update private.user_items set equipped = false where user_id = me and kind = u.kind and equipped and code <> p_code;
   end if;
@@ -8910,4 +8928,133 @@ $fn$;
 revoke all on function private.equipped_item(uuid, text), private.shop_open(boolean) from public, anon, authenticated;
 revoke all on function public.shop_list(boolean), public.shop_buy(text, boolean), public.item_equip(text, boolean) from public, anon;
 grant execute on function public.shop_list(boolean), public.shop_buy(text, boolean), public.item_equip(text, boolean) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 111 — 크리스마스 뱃지 · 칭호 (docs/christmas-2026/PLAN.md 3번 · 6번)
+--
+--  · 뱃지 3종 (기존 업적 동 · 은 · 금, 카테고리 special) — 이벤트 기간의 트리 · 미션 RPC 안에서만 센다 → 기간이 지나면 더 딸 수 없다.
+--      xmas26_tree    2026 크리스마스 트리  내 트리에 받은 편지   1 / 10 / 30
+--      xmas26_santa   2026 산타            남의 트리에 단 편지   1 / 5 / 15
+--      xmas26_mission 2026 개근 루돌프      미션 3개를 다 한 날   1 / 4 / 8
+--    금 뱃지는 다른 Landy 금 뱃지처럼 닉네임 변경권 1장 (nickname_tickets 가 그대로 센다).
+--  · 칭호 — 닉네임 옆 짧은 말, 하나만 단다. 대화 상대 카드 · 내 프로필 · 익명 친구들 카드에 보인다 (편지에는 붙이지 않는다).
+--    얻는 법: 크리스마스 금 뱃지(트리거) · 쿠키 상점(산타의 단골 300) · 운영진 지급. 여럿이 같이 가질 수 있는 것만.
+--  (tree_note_add · mission_claim · my_account · partner_profile · anon_friends · shop_list · shop_buy · item_equip 은 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261220190000_xmas_badges_titles_phase111.sql 을 실행한다 (Phase 112 다음에, 여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+insert into private.achievement_defs (code, title, description, icon, category, stat, unit, bronze, silver, gold, lower_better, sort) values
+  ('xmas26_tree',    '2026 크리스마스 트리', '내 트리에 받은 편지',  '', 'special', 'xmas26_tree',    '통', 1, 10, 30, false, 50),
+  ('xmas26_santa',   '2026 산타',           '친구 트리에 단 편지',  '', 'special', 'xmas26_santa',   '통', 1,  5, 15, false, 51),
+  ('xmas26_mission', '2026 개근 루돌프',     '미션 3개를 다 한 날', '', 'special', 'xmas26_mission', '일', 1,  4,  8, false, 52)
+on conflict (code) do update
+  set title = excluded.title, description = excluded.description, icon = excluded.icon, category = excluded.category,
+      stat = excluded.stat, unit = excluded.unit, bronze = excluded.bronze, silver = excluded.silver, gold = excluded.gold,
+      lower_better = excluded.lower_better, sort = excluded.sort;
+
+create table if not exists private.title_defs (
+  code       text primary key check (code ~ '^[a-z0-9_]{1,30}$'),
+  text       text not null check (char_length(text) between 1 and 12),
+  source     text not null check (source in ('badge', 'shop', 'staff')),
+  badge_code text references private.achievement_defs(code),
+  ord        int  not null default 0
+);
+alter table private.title_defs enable row level security;
+insert into private.title_defs (code, text, source, badge_code, ord) values
+  ('tt_tree_star',    '인기 트리',   'badge', 'xmas26_tree',    1),
+  ('tt_santa_helper', '산타의 조수', 'badge', 'xmas26_santa',   2),
+  ('tt_rudolph',      '개근 루돌프', 'badge', 'xmas26_mission', 3),
+  ('tt_regular',      '산타의 단골', 'shop',  null,             4),
+  ('tt_landy_helper', '랜디 도우미', 'staff', null,             5)
+on conflict (code) do update set text = excluded.text, source = excluded.source, badge_code = excluded.badge_code, ord = excluded.ord;
+
+create table if not exists private.user_titles (
+  user_id  uuid not null references public.profiles(id) on delete cascade,
+  code     text not null references private.title_defs(code),
+  equipped boolean not null default false,
+  got_at   timestamptz not null default now(),
+  primary key (user_id, code)
+);
+create unique index if not exists user_titles_one_equipped on private.user_titles (user_id) where equipped;
+alter table private.user_titles enable row level security;
+
+-- 상점 칭호 (산타의 단골) — 상점 상품 종류에 title
+alter table private.shop_items drop constraint if exists shop_items_kind_check;
+alter table private.shop_items add constraint shop_items_kind_check check (kind in ('wallpaper', 'frame', 'title'));
+insert into private.shop_items (code, kind, title, price, limited_until, ord) values
+  ('tt_regular', 'title', '칭호 · 산타의 단골', 300, '2027-01-01 00:00+09', 1)
+on conflict (code) do update set kind = excluded.kind, title = excluded.title, price = excluded.price,
+  limited_until = excluded.limited_until, ord = excluded.ord;
+
+-- 금 뱃지를 따면 그 뱃지의 칭호를 준다
+create or replace function private.badge_title_grant()
+returns trigger language plpgsql security definer set search_path = '' as $fn$
+begin
+  if new.tier = 3 then
+    insert into private.user_titles (user_id, code)
+    select new.user_id, t.code from private.title_defs t where t.badge_code = new.code
+    on conflict do nothing;
+  end if;
+  return new;
+end
+$fn$;
+drop trigger if exists user_achievements_title on private.user_achievements;
+create trigger user_achievements_title after insert or update of tier on private.user_achievements
+  for each row execute function private.badge_title_grant();
+-- 이미 금을 딴 사람 (다시 실행해도 같다)
+insert into private.user_titles (user_id, code)
+select a.user_id, t.code from private.user_achievements a join private.title_defs t on t.badge_code = a.code where a.tier = 3
+on conflict do nothing;
+
+-- 지금 단 칭호의 글 (없으면 null)
+create or replace function private.title_of(p_user uuid)
+returns text language sql stable security definer set search_path = '' as $fn$
+  select d.text from private.user_titles u join private.title_defs d on d.code = u.code where u.user_id = p_user and u.equipped limit 1;
+$fn$;
+
+-- 내 칭호 — 전부 (가진 것 · 단 것 · 얻는 법)
+create or replace function public.my_titles()
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('code', d.code, 'text', d.text, 'owned', u.code is not null,
+            'equipped', coalesce(u.equipped, false),
+            'how', case d.source when 'badge' then (select a.title from private.achievement_defs a where a.code = d.badge_code) || ' 금 뱃지'
+                                 when 'shop' then '쿠키 상점' else '운영진이 줘요' end) order by d.ord)
+    from private.title_defs d left join private.user_titles u on u.user_id = me and u.code = d.code), '[]'::jsonb);
+end
+$fn$;
+
+-- 칭호 달기 (null 이면 떼기) — 가진 것만
+create or replace function public.title_equip(p_code text)
+returns boolean language plpgsql security definer set search_path = '' as $fn$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'unauthenticated'; end if;
+  if p_code is not null and not exists (select 1 from private.user_titles where user_id = me and code = p_code) then return false; end if;
+  update private.user_titles set equipped = false where user_id = me and equipped and code is distinct from p_code;
+  if p_code is not null then update private.user_titles set equipped = true where user_id = me and code = p_code; end if;
+  return true;
+end
+$fn$;
+
+-- 운영진: 칭호 주기 (서버 전용, 기록 남음)
+create or replace function public.admin_grant_title(p_staff uuid, p_user uuid, p_code text)
+returns boolean language plpgsql security definer set search_path = '' as $fn$
+begin
+  perform private.require_staff(p_staff);
+  if not exists (select 1 from private.title_defs where code = p_code) then return false; end if;
+  insert into private.user_titles (user_id, code) values (p_user, p_code) on conflict do nothing;
+  if not found then return false; end if;
+  insert into private.audit_log (staff_id, action, target_user, detail) values (p_staff, 'grant_title', p_user, jsonb_build_object('code', p_code));
+  return true;
+end
+$fn$;
+
+revoke all on function private.badge_title_grant(), private.title_of(uuid) from public, anon, authenticated;
+revoke all on function public.my_titles(), public.title_equip(text) from public, anon;
+grant execute on function public.my_titles(), public.title_equip(text) to authenticated;
+revoke all on function public.admin_grant_title(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.admin_grant_title(uuid, uuid, text) to service_role;
 notify pgrst, 'reload schema';

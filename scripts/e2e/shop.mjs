@@ -36,11 +36,13 @@ async function open(state, path) {
 		if (rpc) calls.push({ rpc, args: req.postDataJSON() });
 		if (p === '/auth/v1/token') return json(session);
 		if (p.startsWith('/auth/v1/')) return json({});
-		if (rpc === 'my_account') return json({ has_password: true, name: '김보냄', grade: 1, name_source: 'roster', wallpaper: state.wallpaper ?? null, frame: state.frame ?? null });
+		if (rpc === 'my_account') return json({ has_password: true, name: '김보냄', grade: 1, name_source: 'roster', wallpaper: state.wallpaper ?? null, frame: state.frame ?? null, title: state.title ?? null });
 		if (rpc === 'shop_list') return json(state.shop);
 		if (rpc === 'shop_buy' && req.postDataJSON().p_code.startsWith('fr_')) state.frame = req.postDataJSON().p_code; // 서버처럼 산 테두리를 기억
 		if (rpc === 'shop_buy') return json(state.buy ?? { status: 'ok', cookies: state.shop.cookies - state.shop.items.find((i) => i.code === req.postDataJSON().p_code).price });
 		if (rpc === 'item_equip') return json(true);
+		if (rpc === 'my_titles') return json([{ code: 'tt_santa_helper', text: '산타의 조수', owned: true, equipped: true, how: '2026 산타 금 뱃지' }, { code: 'tt_rudolph', text: '개근 루돌프', owned: false, equipped: false, how: '2026 개근 루돌프 금 뱃지' }]);
+		if (rpc === 'title_equip') return json(true);
 		if (rpc === 'my_missions') return json({ active: true, cookies: 300, missions: [], bonus: { reward: 20, claimed: false } });
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
 		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
@@ -90,9 +92,17 @@ try {
 	}
 	console.log('[상점] 다시 열었을 때 — 낀 것이 my_account 로 온다');
 	{
-		const { ctx, page } = await open({ wallpaper: 'wp_aurora', frame: 'fr_santa', shop: { open: true, cookies: 0, items: items({ wp_aurora: 'on', fr_santa: 'on' }) } }, '/me');
+		const { ctx, page } = await open({ wallpaper: 'wp_aurora', frame: 'fr_santa', title: '산타의 조수', shop: { open: true, cookies: 0, items: items({ wp_aurora: 'on', fr_santa: 'on' }) } }, '/me');
 		check('★ 앱을 열면 배경화면이 깔린다', (await wp(page)) === 'wp_aurora');
 		check('산타 모자 테두리', (await page.locator('.av .fr.santa').count()) >= 1);
+		check('★ 칭호가 닉네임 아래에 (Phase 111)', (await page.locator('.title-chip').first().innerText()) === '산타의 조수');
+		await page.getByRole('button', { name: /칭호/ }).click();
+		check('★ 칭호 창: 가진 것 · 얻는 법', (await has(page, '2026 개근 루돌프 금 뱃지')) && (await page.getByRole('button', { name: '다는 중 · 떼기' }).count()) === 1);
+		await page.getByRole('button', { name: '다는 중 · 떼기' }).click();
+		await page.waitForFunction(() => !document.querySelector('.who .title-chip'));
+		check('떼면 닉네임 아래에서 사라진다', true);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(400);
 		check('프로필에서 상점으로 가는 줄', (await page.getByRole('link', { name: /쿠키 상점/ }).count()) === 1);
 		await page.screenshot({ path: `${OUT}/shop-me.png` });
 		await page.getByRole('link', { name: /쿠키 상점/ }).click();

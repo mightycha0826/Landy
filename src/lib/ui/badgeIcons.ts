@@ -3,6 +3,10 @@
  * 24×24 칸, 선(stroke)으로만. 코드는 private.achievement_defs 의 code 와 같다. 없는 코드는 별.
  */
 export const BADGE_ICONS: Record<string, string> = {
+	// 크리스마스 2026 (Phase 111) — 트리 · 산타 모자 · 루돌프
+	xmas26_tree: 'M12 3l4.5 6h-2.8l4 5.5h-2.9l4.2 5H5l4.2-5H6.3l4-5.5H7.5zM12 19.5V22M12 3v.1',
+	xmas26_santa: 'M4.5 17.5C5.5 10 9.5 5 15 5.5c2.2.2 3.2 2.3 3.6 5.2-1.5-1-3-1.2-4.2-.6 1.2 1.8 1.6 4.4 1.6 7.4zM3.5 17.5h14v3h-14zM19.5 12.5a1.6 1.6 0 1 0 0 .1',
+	xmas26_mission: 'M7 9.5C5 8 4.5 5.5 5.5 3.5M7 6.5L5 5.5M17 9.5c2-1.5 2.5-4 1.5-6M17 6.5l2-1M7.5 11.5a4.5 4.5 0 0 1 9 0v3a4.5 4.5 0 0 1-9 0zM10 12.5v.1M14 12.5v.1M12 15.5a1.4 1.4 0 1 0 0 .1',
 	// 사칭 신고를 운영진이 확인한 사람에게 주는 금뱃지 — 방패와 돋보기
 	catfish_killer: 'M12 3.5l7.5 3v5.3c0 4.4-3.2 7.7-7.5 8.7-4.3-1-7.5-4.3-7.5-8.7V6.5zM14.5 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM13.8 13.3l3 3',
 	// 매너
@@ -41,6 +45,9 @@ export const BADGE_ICONS: Record<string, string> = {
  * 없는 코드는 브랜드 코랄.
  */
 export const ENAMEL: Record<string, string> = {
+	xmas26_tree: '#1f7a3a',
+	xmas26_santa: '#d92f3e',
+	xmas26_mission: '#9a5b2e',
 	catfish_killer: '#bd202b',
 	// 매너
 	warm: '#ff6a3d',

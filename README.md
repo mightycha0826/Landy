@@ -982,6 +982,11 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       표 `private.trees` · `private.tree_notes`, RPC `tree_mine` · `tree_save` · `tree_view` · `tree_note_add` · `tree_note_hide` (개발자 서버 미리 보기 `p_preview`).
       ★ 남은 것(12/25 전): 공개 알림(푸시), "고마워요". (AI 검토 · 신고는 Phase 120)
       실DB 미반영 (`supabase/migrations/20261220160000_xmas_tree_phase113.sql`). 스키마 테스트 [Phase 113] · 화면 tree.
+- [ ] **Phase 111 — 크리스마스 뱃지 · 칭호** —
+      뱃지 3종(업적 special): 2026 크리스마스 트리(받은 편지 1/10/30) · 2026 산타(단 편지 1/5/15) · 2026 개근 루돌프(미션 다 한 날 1/4/8). 트리 · 미션 RPC 안에서만 세서 기간이 지나면 더 못 딴다. 금은 닉네임 변경권 1장.
+      칭호 5종 — 금 뱃지 3종의 칭호(트리거), 상점 "산타의 단골"(300), 운영진 지급 "랜디 도우미". 하나만 달고, 대화 상대 카드 · 익명 친구들 · 내 프로필에 보인다(편지에는 없음).
+      프로필의 "칭호" 줄 · 운영 콘솔 사용자 화면의 칭호 주기(`admin_grant_title`, 기록 남음).
+      실DB 미반영 (`supabase/migrations/20261220190000_xmas_badges_titles_phase111.sql`, Phase 112 다음에). 스키마 테스트 [Phase 111] · 화면 shop.
 - [ ] **Phase 112 — 쿠키 상점: 배경화면 · 프로필 테두리** —
       `/shop` (프로필의 "쿠키 상점" 줄). 배경화면 3종(나에게만, `<html data-wp>` 로 홈 · 편지함 · 대화 뒤) · 프로필 테두리 3종(내 아바타 · 대화 상대 프로필 `partner_profile.frame`).
       2027-01-01 까지 한정 판매, 산 것은 계속 낀다. 사면 바로 끼고 같은 종류는 하나만 (`shop_buy` · `item_equip`), 쿠키는 원장(이유 `shop`)으로만 빠진다.

@@ -17,6 +17,7 @@
 	{#if alias}
 		<Avatar name={alias} size={72} online={!!profile?.online} frame={profile?.frame} />
 		<h3>{alias}</h3>
+		{#if profile?.title}<span class="title-chip">{profile.title}</span>{/if}
 		<p class="status muted">
 			{#if profile}{profile.online ? '접속 중' : '오프라인'}{:else}&nbsp;{/if}
 		</p>
@@ -70,6 +71,15 @@
 		gap: 6px;
 		padding: 16px var(--pad) 18px;
 		text-align: center;
+	}
+	/* 칭호 (Phase 111) */
+	.title-chip {
+		padding: 2px 10px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		color: var(--accent);
+		font-size: 13px;
+		font-weight: 700;
 	}
 	h3 {
 		margin: 6px 0 0;

@@ -107,6 +107,8 @@ export type PartnerProfile = {
 	badge_count?: number;
 	/** 쿠키 상점 프로필 테두리 (Phase 112) — 상품 코드 */
 	frame?: string | null;
+	/** 칭호 (Phase 111) — 닉네임 옆 짧은 말 */
+	title?: string | null;
 };
 
 export type ReportReason =

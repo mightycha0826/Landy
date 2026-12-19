@@ -26,6 +26,8 @@ export const S = $state({
 	/** 쿠키 상점에서 산 것 중 지금 낀 배경화면 · 프로필 테두리 (Phase 112) — 상품 코드, 없으면 null */
 	wallpaper: null as string | null,
 	frame: null as string | null,
+	/** 단 칭호의 글 (Phase 111) */
+	title: null as string | null,
 	/**
 	 * 내 이름 (Phase 23 이름 편지) — 명렬표(학번)에서 오거나(roster), 명렬표에 없으면 한 번 직접 적는다(self).
 	 * undefined = 아직 모름(또는 DB 가 Phase 23 전), null = 이름이 없어 적어야 함
@@ -134,6 +136,7 @@ function selectSession(session: Session | null) {
 		S.devAccess = null;
 		S.wallpaper = null;
 		S.frame = null;
+		S.title = null;
 		S.me = undefined;
 		S.maint = null;
 		S.maintAt = null;
@@ -273,11 +276,12 @@ export async function loadAccount() {
 	if (error) throw error;
 	if (!data) throw new Error('account_missing');
 	if (!accountIsCurrent(token)) return;
-	const a = data as { has_password?: boolean; name?: string | null; grade?: number | null; name_source?: 'roster' | 'self'; dev_access?: boolean; wallpaper?: string | null; frame?: string | null } | null;
+	const a = data as { has_password?: boolean; name?: string | null; grade?: number | null; name_source?: 'roster' | 'self'; dev_access?: boolean; wallpaper?: string | null; frame?: string | null; title?: string | null } | null;
 	S.hasPassword = a?.has_password ?? null;
 	S.devAccess = a?.dev_access ?? false;
 	S.wallpaper = a?.wallpaper ?? null;
 	S.frame = a?.frame ?? null;
+	S.title = a?.title ?? null;
 	// 'name' 키가 없으면 DB 가 Phase 23 전 — 이름을 묻지 않는다
 	S.me = !a || !('name' in a) ? undefined : a.name ? { name: a.name, grade: a.grade ?? null, source: a.name_source ?? 'self' } : null;
 }

@@ -2471,7 +2471,7 @@ console.log('\n[78] 업적 — 카운터 · 동/은/금 · 대표 업적 (Phase 
 	const openRoom = async (x, y) => (await one(`select private.dev_open_room($1, $2, 10) as id`, [x.email, y.email])).id;
 	const say = async (room, seat) => (await one(`insert into public.messages (room_id, sender_seat, body, client_msg_id) values ($1, $2, '안녕', gen_random_uuid()) returning id`, [room, seat])).id;
 
-	check('카탈로그 36종 (Phase 108 넷카마 킬러 포함)', Number((await one('select count(*) n from private.achievement_defs')).n) === 36);
+	check('카탈로그 39종 (Phase 108 넷카마 킬러 · Phase 111 크리스마스 3종 포함)', Number((await one('select count(*) n from private.achievement_defs')).n) === 39);
 
 	console.log('  [대화]');
 	let room = await openRoom(A, B);
@@ -2558,7 +2558,7 @@ console.log('\n[78] 업적 — 카운터 · 동/은/금 · 대표 업적 (Phase 
 	console.log('  [보이는 곳]');
 	const mine = await rpcAs(A.id, 'my_achievements');
 	const ext = mine.items.find((x) => x.code === 'extend');
-	check('★ 내 업적: 36종 · 진행도 · 등급 · 새로 딴 것', mine.items.length === 36 && ext.tier === 2 && ext.value === 0 && JSON.stringify(ext.tiers) === '[5,20,50]' && ext.new === true, JSON.stringify(ext));
+	check('★ 내 업적: 39종 · 진행도 · 등급 · 새로 딴 것', mine.items.length === 39 && ext.tier === 2 && ext.value === 0 && JSON.stringify(ext.tiers) === '[5,20,50]' && ext.new === true, JSON.stringify(ext));
 	check('개척자는 가입 순서 (작을수록 좋음)', mine.items.find((x) => x.code === 'pioneer').lower_better === true);
 	check('대표 업적은 자동으로 높은 등급부터 3개', mine.featured.length === 3 && mine.featured.every((x, i, a) => i === 0 || a[i - 1].tier >= x.tier), JSON.stringify(mine.featured));
 	check('새 업적 목록', (await rpcAs(A.id, 'new_achievements')).length > 0);
@@ -2865,7 +2865,7 @@ console.log('\n[84] 특별 업적(베타 테스터) · 업적 카탈로그 · �
 	// 카탈로그 — 누구나(로그인한 학생) 설명 · 기준을 본다
 	const cat = await rpcAs(X, 'achievement_catalog');
 	const beta = cat.find((d) => d.code === 'beta');
-	check('★ 카탈로그: 36종 · 설명 · 등급 기준 · 베타 테스터는 운영진이 주는 업적', cat.length === 36 && beta?.granted === true && beta.title === '베타 테스터'
+	check('★ 카탈로그: 39종 · 설명 · 등급 기준 · 베타 테스터는 운영진이 주는 업적', cat.length === 39 && beta?.granted === true && beta.title === '베타 테스터'
 		&& JSON.stringify(cat.find((d) => d.code === 'extend').tiers) === '[5,20,50]' && cat.find((d) => d.code === 'extend').granted === false, JSON.stringify(beta));
 	await expectError('비로그인은 카탈로그를 못 본다', () => rowsAs(null, 'select public.achievement_catalog()'), 'permission denied');
 	check('내 업적에도 granted 가 온다 (아직 없음)', (await rpcAs(X, 'my_achievements')).items.find((a) => a.code === 'beta')?.granted === true
@@ -3791,7 +3791,7 @@ console.log('\n[103] 익명 친구들 보기 — 임의 별명 · 신원 없이 
 		check('★ 나 · 정지 · 기간 정지 · 차단 · 가입 전 학생은 빠진다', got.length === 1 && got[0].bio === '안녕', JSON.stringify(got));
 		const raw = JSON.stringify(got);
 		check('★ uuid · 계정 별명 · 실명 키가 없다 — 이름 자리는 임의 별명', all.every((u) => !raw.includes(u)) && !raw.includes('고정이름')
-			&& Object.keys(got[0]).sort().join() === 'badges,bio,interests,manner_temp,mbti,nickname,online,token' && got[0].nickname.length > 0, raw);
+			&& Object.keys(got[0]).sort().join() === 'badges,bio,interests,manner_temp,mbti,nickname,online,title,token' && got[0].nickname.length > 0, raw);
 		const more = [];
 		for (let i = 0; i < 11; i++) more.push(await person('f', 'm'));
 		await db.query(`update public.profiles set verified = true, mbti = 'INFP' where id = any($1)`, [more]);
@@ -4400,7 +4400,7 @@ console.log('\n[Phase 112] 쿠키 상점 — 배경화면 · 프로필 테두리
 
 	await setWindow(at(-24), at(48), at(24 * 7));
 	const l0 = await rpcAs(u, 'shop_list');
-	check('★ 상품 6개 (배경화면 3 · 테두리 3) · 판매 중 · 산 것 없음', l0.open && l0.items.length === 6 && l0.items.filter((i) => i.kind === 'wallpaper').length === 3 && l0.items.every((i) => i.on_sale && !i.owned && !i.equipped), JSON.stringify(l0.items));
+	check('★ 상품 6개 (배경화면 3 · 테두리 3, 칭호는 Phase 111) · 판매 중 · 산 것 없음', l0.open && l0.items.filter((i) => i.kind !== 'title').length === 6 && l0.items.filter((i) => i.kind === 'wallpaper').length === 3 && l0.items.every((i) => i.on_sale && !i.owned && !i.equipped), JSON.stringify(l0.items));
 	check('쿠키가 모자라면 못 산다', (await buy('fr_snowflake')).status === 'not_enough_cookies');
 	check('없는 상품', (await buy('fr_unicorn')).status === 'not_found');
 	await svc('admin_grant_cookies', adm, u, 550);
@@ -4438,12 +4438,64 @@ console.log('\n[Phase 112] 쿠키 상점 — 배경화면 · 프로필 테두리
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 111] 크리스마스 뱃지 · 칭호');
+{
+	await db.exec(readFileSync(here + 'migrations/20261220190000_xmas_badges_titles_phase111.sql', 'utf8')); // 앞 검사가 옛 마이그레이션으로 트리 · 상점 함수를 되돌렸다
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	await setWindow(at(-24), at(48), at(24 * 7));
+	const tier = async (u, code) => (await one('select tier from private.user_achievements where user_id = $1 and code = $2', [u, code]))?.tier ?? 0;
+	const [own, s1] = [await person('f', 'm'), await person('m', 'f')];
+	const tok = (await rpcAs(own, 'tree_save', 'pine')).token;
+	const tickets0 = (await rpcAs(s1, 'my_achievements')).nickname_tickets;
+	await rpcAs(s1, 'tree_note_add', tok, 'ball', '메리 크리스마스');
+	check('★ 편지 하나 → 주인 트리 동 · 단 사람 산타 동', (await tier(own, 'xmas26_tree')) === 1 && (await tier(s1, 'xmas26_santa')) === 1);
+	check('처음 딴 Landy 뱃지 → 닉네임 변경권 +1', (await rpcAs(s1, 'my_achievements')).nickname_tickets === tickets0 + 1, `${tickets0}`);
+	const titles0 = await rpcAs(s1, 'my_titles');
+	check('★ 칭호 목록 5개 · 아직 없음 · 얻는 법', titles0.length === 5 && titles0.every((t) => !t.owned) && titles0.find((t) => t.code === 'tt_santa_helper').how === '2026 산타 금 뱃지', JSON.stringify(titles0[1]));
+	for (let i = 0; i < 14; i++) await db.query(`select private.bump($1, 'xmas26_santa')`, [s1]);
+	check('★ 산타 금(15통) → "산타의 조수" 칭호 · 변경권 +1 더', (await tier(s1, 'xmas26_santa')) === 3
+		&& (await rpcAs(s1, 'my_titles')).find((t) => t.code === 'tt_santa_helper').owned && (await rpcAs(s1, 'my_achievements')).nickname_tickets === tickets0 + 2);
+	check('없는 칭호는 못 단다', (await rpcAs(s1, 'title_equip', 'tt_rudolph')) === false);
+	check('★ 칭호 달기 → my_account', (await rpcAs(s1, 'title_equip', 'tt_santa_helper')) === true && (await rpcAs(s1, 'my_account')).title === '산타의 조수');
+	const room = await pairRoom(s1, own);
+	check('★ 대화 상대 카드에 칭호', (await rpcAs(own, 'partner_profile', room)).title === '산타의 조수');
+	await resetPool();
+	await db.query(`update public.profiles set bio = '안녕' where id = $1`, [s1]);
+	const viewer = await person('m', 'f');
+	let seen = false;
+	for (let i = 0; i < 6 && !seen; i++) seen = (await rpcAs(viewer, 'anon_friends')).some((c) => c.title === '산타의 조수');
+	check('익명 친구들 카드에 칭호', seen);
+	check('칭호 떼기', (await rpcAs(s1, 'title_equip', null)) === true && (await rpcAs(s1, 'my_account')).title === null);
+	for (let i = 0; i < 8; i++) await db.query(`select private.bump($1, 'xmas26_mission')`, [s1]);
+	check('개근 루돌프 금(8일) → 칭호', (await rpcAs(s1, 'my_titles')).find((t) => t.code === 'tt_rudolph').owned);
+
+	await svc('admin_grant_cookies', adm, own, 300);
+	const shop = await rpcAs(own, 'shop_list');
+	check('★ 상점에 칭호 "산타의 단골"', shop.items.some((i) => i.code === 'tt_regular' && i.kind === 'title' && i.price === 300));
+	const b = await rpcAs(own, 'shop_buy', 'tt_regular');
+	check('★ 칭호를 사면 바로 단다', b.status === 'ok' && (await rpcAs(own, 'my_account')).title === '산타의 단골'
+		&& (await rpcAs(own, 'shop_list')).items.find((i) => i.code === 'tt_regular').equipped === true);
+	check('상점에서 빼기', (await rpcAs(own, 'item_equip', 'tt_regular', false)) === true && (await rpcAs(own, 'my_account')).title === null);
+	check('★ 운영진 지급 · 기록', (await svc('admin_grant_title', adm, own, 'tt_landy_helper')) === true
+		&& (await rpcAs(own, 'my_titles')).find((t) => t.code === 'tt_landy_helper').owned
+		&& !!(await one(`select 1 x from private.audit_log where action = 'grant_title' and target_user = $1`, [own])));
+	await expectError('학생은 칭호를 줄 수 없다', () => rowsAs(own, `select public.admin_grant_title($1, $1, 'tt_landy_helper')`, [own]), 'permission denied');
+
+	await setWindow(at(-24 * 10), at(-24 * 5), at(-1));
+	const before = await tier(own, 'xmas26_tree');
+	check('★ 이벤트가 끝나면 더 딸 수 없다 (트리 편지가 막힌다)', (await rpcAs(s1, 'tree_note_add', tok, 'ball', '늦었어')).status === 'closed' && (await tier(own, 'xmas26_tree')) === before);
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }
