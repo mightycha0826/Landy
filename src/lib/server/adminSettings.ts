@@ -26,6 +26,10 @@ export type AppSettings = {
 	maintenance_at?: string | null;
 	/** Phase 91 — 동아리 뱃지 출시 */
 	club_badges?: boolean;
+	/** Phase 109 — 크리스마스 이벤트 기간 (시작 · 트리 공개 · 끝) */
+	xmas_from?: string | null;
+	xmas_open_at?: string | null;
+	xmas_until?: string | null;
 };
 
 export type AiUsage = {
@@ -57,6 +61,16 @@ export const INTEGER_FIELDS = [
 function koreanDate(form: FormData, name: string): Date | null {
 	const value = String(form.get(name) ?? '').trim();
 	return value ? new Date(`${value}:00+09:00`) : null;
+}
+
+/** 크리스마스 이벤트 기간 (Phase 109) — 세 칸 모두 비우면 이벤트 없음. 순서는 시작 < 끝, 공개는 그 사이 */
+export function xmasInput(form: FormData): { patch: Record<string, string> } | { error: string } {
+	const [from, open, until] = (['from', 'open_at', 'until'] as const).map((n) => koreanDate(form, n));
+	if ([from, open, until].some((d) => d && Number.isNaN(d.getTime()))) return { error: '시각을 확인해 주세요' };
+	if (from && until && from >= until) return { error: '끝나는 시각은 시작 시각보다 뒤여야 해요' };
+	if (open && ((from && open < from) || (until && open > until))) return { error: '트리 공개 시각은 이벤트 기간 안이어야 해요' };
+	const iso = (d: Date | null) => (d ? d.toISOString() : '');
+	return { patch: { xmas_from: iso(from), xmas_open_at: iso(open), xmas_until: iso(until) } };
 }
 
 /** 점검 끄기·예약·바로 시작하기의 설정 패치. 현재 시각은 로컬 검증에서도 고정할 수 있다. */

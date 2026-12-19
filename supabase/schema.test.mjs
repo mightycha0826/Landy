@@ -4077,12 +4077,56 @@ console.log('\n[Phase 105] 익명편지: 다른 성별의 "익명의 ○학생"�
 	check('성별 미정이면 둘 다 막힌다', (await one(`select private.dm_fake_gender($1, '익명의 남학생') a, private.dm_fake_gender($1, '익명의 여학생') b`, [await person('x', 'f')])).a === true);
 }
 
+console.log('\n[Phase 109] 크리스마스 이벤트 기간 · 쿠키 원장');
+{
+	await db.exec(readFileSync(here + 'migrations/20261220120000_xmas_cookies_phase109.sql', 'utf8')); // 앞 검사가 다시 실행한 옛 마이그레이션이 설정 저장 함수를 되돌렸다
+	const u = await person('m', 'f');
+	const other = await person('f', 'm');
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const at = (v) => (v ? new Date(v).toISOString() : null);
+	const s0 = (await rowsAs(u, 'select xmas_from, xmas_open_at, xmas_until from public.app_settings'))[0];
+	check('★ 학생도 이벤트 기간을 읽는다 · 기본값 12/22 · 12/25 · 12/31 (KST)',
+		at(s0.xmas_from) === '2026-12-21T15:00:00.000Z' && at(s0.xmas_open_at) === '2026-12-24T15:00:00.000Z' && at(s0.xmas_until) === '2026-12-31T14:59:00.000Z', JSON.stringify(s0));
+	const moved = await svc('admin_update_settings', { xmas_open_at: '2026-12-24T12:00:00Z' }, adm);
+	check('운영 콘솔에서 공개 시각을 옮긴다', at(moved.xmas_open_at) === '2026-12-24T12:00:00.000Z');
+	await expectError('★ 공개 시각은 기간 안이어야 한다', () => svc('admin_update_settings', { xmas_open_at: '2027-01-05T00:00:00Z' }, adm), 'app_settings_xmas_order');
+	check('빈 값이면 지운다 (이벤트 없음)', (await svc('admin_update_settings', { xmas_from: '', xmas_open_at: '', xmas_until: '' }, adm)).xmas_from === null);
+	await svc('admin_update_settings', { xmas_from: s0.xmas_from, xmas_open_at: s0.xmas_open_at, xmas_until: s0.xmas_until }, adm);
+
+	const bal = async (id = u) => (await rowsAs(id, 'select cookies from public.profiles where id = auth.uid()'))[0].cookies;
+	const add = (id, d, reason, ref) => one('select private.cookie_add($1, $2, $3, $4) r', [id, d, reason, ref]).then((r) => r.r);
+	const lines = async (id = u) => (await one('select count(*)::int n from private.cookie_ledger where user_id = $1', [id])).n;
+	check('처음엔 0', (await bal()) === 0);
+	check('★ 미션 보상 10 → 학생 화면 잔액 10', (await add(u, 10, 'mission', '2026-12-22:chat')) === true && (await bal()) === 10);
+	check('★ 같은 보상(같은 ref)은 두 번 안 들어온다', (await add(u, 10, 'mission', '2026-12-22:chat')) === false && (await bal()) === 10 && (await lines()) === 1);
+	check('다른 날 같은 미션은 들어온다', (await add(u, 10, 'mission', '2026-12-23:chat')) === true && (await bal()) === 20);
+	await expectError('★ 잔액보다 많이 쓰면 거절', () => add(u, -50, 'shop', 'bg_snow'), 'not_enough_cookies');
+	check('거절되면 원장 줄도 남지 않는다', (await lines()) === 2 && (await bal()) === 20);
+	check('딱 맞게 쓰면 0', (await add(u, -20, 'shop', 'bg_snow')) === true && (await bal()) === 0);
+	check('다른 학생 잔액은 그대로', (await bal(other)) === 0);
+	await expectError('★ 학생이 잔액을 직접 고칠 수 없다', () => rowsAs(u, 'update public.profiles set cookies = 9999 where id = auth.uid()'), 'permission denied');
+	await expectError('★ 학생은 원장을 못 읽는다', () => rowsAs(u, 'select * from private.cookie_ledger'), 'permission denied');
+	await expectError('★ 학생은 cookie_add 를 못 부른다', () => rowsAs(u, `select private.cookie_add('${u}', 100, 'mission', 'x')`), 'permission denied');
+
+	check('★ 운영진 주기 +30', (await svc('admin_grant_cookies', adm, u, 30)) === 30 && (await bal()) === 30);
+	check('같은 양을 또 줘도 따로 들어온다', (await svc('admin_grant_cookies', adm, u, 30)) === 60);
+	check('빼기 -15', (await svc('admin_grant_cookies', adm, u, -15)) === 45);
+	await expectError('잔액보다 많이 빼면 거절', () => svc('admin_grant_cookies', adm, u, -100), 'not_enough_cookies');
+	await expectError('0은 안 된다', () => svc('admin_grant_cookies', adm, u, 0), 'bad_count');
+	await expectError('한 번에 10000 넘게는 안 된다', () => svc('admin_grant_cookies', adm, u, 10001), 'bad_count');
+	check('기록에 남는다 (거절된 것은 빼고 3줄)', (await one(`select count(*)::int n from private.audit_log where action = 'grant_cookies' and target_user = $1`, [u])).n === 3);
+	const c = await svc('admin_cookies', adm, u);
+	check('★ 운영 화면: 잔액 + 최근 기록 (최신이 먼저)', c.balance === 45 && c.recent.length === 6 && c.recent[0].delta === -15 && c.recent[0].reason === 'staff', JSON.stringify(c));
+	await expectError('운영진이 아니면 거절', () => svc('admin_grant_cookies', u, u, 5), 'not_staff');
+	await expectError('★ 학생은 부를 수 없다', () => rowsAs(u, `select public.admin_grant_cookies($1, $1, 5)`, [u]), 'permission denied');
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

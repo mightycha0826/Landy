@@ -18,7 +18,8 @@ const DMREP = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const t = new Date().toISOString();
 const calls = [];
 let settings = { is_open: true, notice: '', room_minutes: 10, extend_minutes: 10, vote_window_sec: 90, max_rounds: 0, rematch_cooldown_days: 7, auto_suspend_reports: 3, max_open_rooms: 5,
-	ai_moderation: false, ai_mod_daily_cap: 250, ai_chat: false, ai_chat_per_user: 3, ai_chat_daily_cap: 3, ai_chat_minutes: 10, ai_chat_max_turns: 30 };
+	ai_moderation: false, ai_mod_daily_cap: 250, ai_chat: false, ai_chat_per_user: 3, ai_chat_daily_cap: 3, ai_chat_minutes: 10, ai_chat_max_turns: 30,
+	xmas_from: '2026-12-21T15:00:00Z', xmas_open_at: '2026-12-24T15:00:00Z', xmas_until: '2026-12-31T14:59:00Z' };
 let terms = ['섹\\s*스', '니\\s*애\\s*미'];
 let dmStatus = 'closed';
 let exportRange = null;
@@ -146,6 +147,18 @@ try {
 	const rt = await res.innerText();
 	// 개발 서버엔 진짜 Workers AI 가 없다 — 어느 쪽이든 "왜 안 되는지"가 화면에 나와야 한다
 	check('AI 연결 확인 → 결과 (연결됨 / 바인딩 없음 / Cloudflare 오류 그대로)', /연결됨|AI 연결\(바인딩\)이 없어요|AI 호출 실패/.test(rt), rt);
+
+	console.log('[운영 설정 — 크리스마스 기간 (Phase 109)]');
+	check('저장된 기간이 한국 시간으로 보인다', (await page.locator('input[name=open_at]').inputValue()) === '2026-12-25T00:00');
+	await page.locator('input[name=open_at]').fill('2026-12-24T21:00');
+	await page.getByRole('button', { name: '기간 저장' }).click();
+	await acked('이벤트 기간 저장').waitFor();
+	const xp = calls.filter((c) => c[0] === 'settings').at(-1)?.[1];
+	check('★ 공개 시각만 옮겨도 세 칸이 UTC 로 저장된다', xp?.xmas_open_at === '2026-12-24T12:00:00.000Z' && xp.xmas_from === '2026-12-21T15:00:00.000Z' && xp.xmas_until === '2026-12-31T14:59:00.000Z' && !('ai_chat' in xp), JSON.stringify(xp));
+	await page.locator('input[name=open_at]').fill('2027-01-02T00:00');
+	await page.getByRole('button', { name: '기간 저장' }).click();
+	await page.getByText('트리 공개 시각은 이벤트 기간 안이어야 해요').first().waitFor();
+	check('기간 밖 공개 시각은 저장하지 않는다', calls.filter((c) => c[0] === 'settings').at(-1)?.[1] === xp);
 
 	console.log('[금칙어]');
 	const ta = page.locator('textarea[name=terms]');

@@ -37,6 +37,7 @@ const RPC = {
 		return null;
 	},
 	admin_roster_name: () => '조회한 실명',
+	admin_cookies: () => ({ balance: 45, recent: [{ delta: -15, reason: 'staff', at: t }, { delta: 10, reason: 'mission', at: t }] }),
 	admin_rooms: () => [{ id: ROOM, status: 'active', created_at: t, closed_at: null, close_reason: null, round: 1, live: true, members: [{ seat: 1, user_id: A, nickname: '푸른고래' }, { seat: 2, user_id: B, nickname: '작은별' }], message_count: 2 }],
 	admin_room: () => ({ room: { id: ROOM, status: 'active', round: 1, created_at: t, armed_at: t, expires_at: t, closed_at: null, close_reason: null, live: true }, members: [{ seat: 1, user_id: A, open: true, alias: '여우', nickname: '푸른고래', status: 'active' }, { seat: 2, user_id: B, open: true, alias: '곰', nickname: '작은별', status: 'active' }], messages: [] }),
 };
@@ -74,7 +75,7 @@ try {
 	page.on('pageerror', (e) => errs.push(String(e)));
 	const pages = [
 		['users', '/admin/users', ['푸른고래(29999 홍길동)', '작은별(19998)']],
-		['user', `/admin/users/${A}`, ['푸른고래(29999 홍길동)', '작은별(19998)']],
+		['user', `/admin/users/${A}`, ['푸른고래(29999 홍길동)', '작은별(19998)', '쿠키 45개', '-15 운영진', '+10 미션']],
 		['rooms', '/admin/rooms', ['푸른고래(29999 홍길동)', '작은별(19998)']],
 		['room', `/admin/rooms/${ROOM}`, ['푸른고래(29999 홍길동) →', '작은별(19998) →']]
 	];

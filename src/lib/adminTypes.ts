@@ -301,6 +301,7 @@ export const ACTION_LABEL: Record<string, string> = {
 	answer_inquiry: '문의 답변',
 	grant_badge: '특별 업적 줌',
 	grant_nickname_tickets: '닉네임 변경권 줌',
+	grant_cookies: '쿠키 주기 · 빼기',
 	revoke_badge: '특별 업적 거둠',
 	// Phase 50 · 51 — 운영진 관리
 	set_staff: '운영진 지정 · 변경',
@@ -310,6 +311,8 @@ export const ACTION_LABEL: Record<string, string> = {
 
 /** 한 학생의 특별 업적 (admin_user_badges, Phase 44) — 운영진이 주고 거두는 것만 */
 export type UserBadgeRow = { code: string; title: string; description: string; has: boolean; earned_at: string | null };
+/** 쿠키 (Phase 109) — 잔액 + 최근 20줄 (최신이 먼저). reason: staff · mission · attend · shop … */
+export type UserCookies = { balance: number; recent: { delta: number; reason: string; at: string }[] };
 
 /** 운영자 뱃지 화면 (Phase 71) — 줄 수 있는 뱃지 · 가진 사람 수 (admin_badges) */
 export type BadgeAdminRow = { code: string; title: string; description: string; icon: string; category: string; holders: number };

@@ -61,6 +61,11 @@
 	// 닉네임 랜덤 변경권 (Phase 103)
 	let ticketN = $state(1);
 	const askTickets = confirmed(() => `이 학생에게 닉네임 랜덤 변경권 ${ticketN}장을 줄까요? 바로 쓸 수 있고 기록에 남습니다.`);
+
+	// 쿠키 (Phase 109) — 양수면 주기, 음수면 빼기
+	let cookieN = $state(50);
+	const askCookies = confirmed(() => (cookieN < 0 ? `이 학생의 쿠키 ${-cookieN}개를 뺄까요?` : `이 학생에게 쿠키 ${cookieN}개를 줄까요?`) + ' 기록에 남습니다.');
+	const COOKIE_REASON: Record<string, string> = { staff: '운영진', mission: '미션', attend: '출석', shop: '상점', signup: '가입 선물', tree: '트리', gift: '선물' };
 </script>
 
 <a class="a-back" href="/admin/users">← 사용자 목록</a>
@@ -258,6 +263,25 @@
 			</section>
 		{/if}
 
+		{#if data.cookies}
+			<!-- 쿠키 (Phase 109) — 이벤트로 버는 재화. 잔액 · 최근 기록, 운영진이 주거나 뺀다 -->
+			<section class="a-card">
+				<h2 class="a-h2">쿠키 <span class="muted">{data.cookies.balance}개</span></h2>
+				<form class="tickets" method="POST" action="?/cookies" use:enhance={askCookies}>
+					<input class="field num" type="number" name="n" bind:value={cookieN} min="-10000" max="10000" step="1" aria-label="줄 개수 (빼려면 음수)" />
+					<button class="btn sm-inline">{cookieN < 0 ? '빼기' : '주기'}</button>
+				</form>
+				<p class="a-hint">빼려면 음수로 적어요. 가진 것보다 많이 뺄 수는 없어요.</p>
+				{#if data.cookies.recent.length}
+					<ul class="cookie-log">
+						{#each data.cookies.recent as r, i (i)}
+							<li><span class="num" class:minus={r.delta < 0}>{r.delta > 0 ? '+' : ''}{r.delta}</span> {COOKIE_REASON[r.reason] ?? r.reason} <span class="muted">{fmtTime(r.at)}</span></li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
+
 		<section class="a-card">
 			<h2 class="a-h2">개인 공지</h2>
 			<p class="a-hint" style="margin-top:0">이 학생에게만 보이는 공지 — 경고나 개인 연락. 학생 앱의 공지 · 알림(하트)에 뜨고 알림도 갑니다.</p>
@@ -355,8 +379,26 @@
 		gap: 8px;
 		align-items: center;
 	}
-	.tickets select {
+	.tickets select,
+	.tickets input {
 		flex: 1;
+	}
+	.cookie-log {
+		margin: 10px 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 13px;
+		display: grid;
+		gap: 4px;
+	}
+	.cookie-log .num {
+		display: inline-block;
+		min-width: 3.5em;
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.cookie-log .minus {
+		color: var(--text-2);
 	}
 	.sm-inline {
 		width: auto;

@@ -963,4 +963,9 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
 - [ ] **Phase 107 — 연장은 네 번까지 공개 · "솔직한 대답" 업적 없앰** —
       넷 다 공개하면(네 번 연장) 다섯 번째 차례는 연장 대신 고정 여부. "속 깊은 대화" = 넷 다 공개한 대화. 랜덤 질문이 없어져 "솔직한 대답" 업적 · 통계 · 트리거를 뺐다 (카탈로그 35종).
       실DB 미반영 (`supabase/migrations/20261125160000_four_reveals_phase107.sql`).
+- [ ] **Phase 109 — 크리스마스 이벤트 기간 · 쿠키(재화) 원장** ([계획](docs/christmas-2026/PLAN.md)) —
+      `app_settings` 에 시작 · 트리 공개 · 끝 세 시각 (기본 12/22 · 12/25 · 12/31 KST), 관리자 › 운영 설정 "크리스마스 이벤트 기간"에서 바꾼다.
+      쿠키 잔액 `profiles.cookies`(학생은 읽기만) + 원장 `private.cookie_ledger` — 증감은 `private.cookie_add` 하나로, 같은 보상 두 번 · 0 밑 잔액 불가.
+      관리자 › 사용자에서 쿠키 주기 · 빼기(기록에 남음). 버는 곳 · 쓰는 곳은 Phase 110 · 112.
+      실DB 미반영 (`supabase/migrations/20261220120000_xmas_cookies_phase109.sql`).
 - [ ] Phase 7 — (보류) Durable Object 전송 계층. 학술탐구 큐 · 벤치는 별도 저장소(serverless-log-queue)에서 진행하고, 앱 적용 여부는 실험 결과를 본 뒤 따로 정한다.

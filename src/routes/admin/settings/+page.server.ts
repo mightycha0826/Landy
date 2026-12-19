@@ -3,7 +3,7 @@ import { adminRpc, supabaseAdmin } from '$lib/server/supabaseAdmin';
 import { checkAi } from '$lib/server/ai';
 import { allowed, friendly, guard } from '$lib/server/adminAuth';
 import { integerFields } from '$lib/server/adminForms';
-import { AI_INTEGER_FIELDS, INTEGER_FIELDS, maintenanceInput, type AiUsage, type AppSettings } from '$lib/server/adminSettings';
+import { AI_INTEGER_FIELDS, INTEGER_FIELDS, maintenanceInput, xmasInput, type AiUsage, type AppSettings } from '$lib/server/adminSettings';
 import type { Actions, PageServerLoad } from './$types';
 
 export type { AiUsage, AppSettings } from '$lib/server/adminSettings';
@@ -82,6 +82,14 @@ export const actions: Actions = {
 		if (!allowed(locals, 'settings')) return fail(403, { error: '개발자 · 관리자만 바꿀 수 있어요' });
 		const on = (await request.formData()).get('club_badges') === 'on';
 		return await updateSettings(locals, { club_badges: on }) ?? { done: on ? '동아리 뱃지 출시 · 학생 앱을 다시 열면 보여요' : '동아리 뱃지 숨김' };
+	},
+
+	/** 크리스마스 이벤트 기간 (Phase 109, 관리자만) — 시작 · 트리 공개 · 끝 (한국 시간). 비우면 이벤트 없음 */
+	xmas: async ({ request, locals }) => {
+		if (!allowed(locals, 'settings')) return fail(403, { error: '개발자 · 관리자만 바꿀 수 있어요' });
+		const input = xmasInput(await request.formData());
+		if ('error' in input) return fail(400, { error: input.error });
+		return await updateSettings(locals, input.patch) ?? { done: input.patch.xmas_from ? '이벤트 기간 저장 · 학생 앱을 다시 열면 반영돼요' : '이벤트 기간을 지웠어요' };
 	},
 
 	/** 검열봇 · AI 대화 상대 (관리자만) */

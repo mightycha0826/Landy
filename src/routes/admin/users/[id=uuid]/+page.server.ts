@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { adminRpc } from '$lib/server/supabaseAdmin';
 import { friendly, guard, isAdmin, revealIdentity, runSanction, studentLabels } from '$lib/server/adminAuth';
-import type { PersonalNoticeRow, UserBadgeRow, UserDetail, UserRoomRow } from '$lib/adminTypes';
+import type { PersonalNoticeRow, UserBadgeRow, UserCookies, UserDetail, UserRoomRow } from '$lib/adminTypes';
 import { notifyPersonalNotice } from '$lib/server/pushSend';
 import { badgeCode, noticeError, noticeInput } from '$lib/server/adminForms';
 import type { Actions, PageServerLoad } from './$types';
@@ -16,7 +16,7 @@ async function detail(id: string, staff: string) {
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	guard(locals, url); // 운영자 · 관리자 (Phase 49)
 	const staff = locals.staff!.id;
-	const [d, rooms, notices, badges, tickets] = await Promise.all([
+	const [d, rooms, notices, badges, tickets, cookies] = await Promise.all([
 		detail(params.id, staff),
 		isAdmin(locals)
 			? adminRpc<UserRoomRow[]>('admin_user_rooms', { p_user: params.id, p_staff: staff })
@@ -25,10 +25,12 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		// 특별 업적 (Phase 44) — DB 에 아직 없으면 빈 목록 (칸이 안 보인다)
 		adminRpc<UserBadgeRow[]>('admin_user_badges', { p_staff: staff, p_user: params.id }).catch(() => [] as UserBadgeRow[]),
 		// 닉네임 랜덤 변경권 (Phase 103) — DB 에 아직 없으면 null (칸이 안 보인다)
-		adminRpc<number>('admin_nickname_tickets', { p_staff: staff, p_user: params.id }).catch(() => null)
+		adminRpc<number>('admin_nickname_tickets', { p_staff: staff, p_user: params.id }).catch(() => null),
+		// 쿠키 (Phase 109) — DB 에 아직 없으면 null (칸이 안 보인다)
+		adminRpc<UserCookies>('admin_cookies', { p_staff: staff, p_user: params.id }).catch(() => null)
 	]);
 	const students = await studentLabels(locals, [params.id, ...(rooms ?? []).map((r) => r.partner_id)]);
-	return { d, rooms, students, notices, badges, tickets };
+	return { d, rooms, students, notices, badges, tickets, cookies };
 };
 
 export const actions: Actions = {
@@ -85,6 +87,19 @@ export const actions: Actions = {
 			return friendly(e);
 		}
 		return { done: `닉네임 변경권 ${n}장을 줬어요` };
+	},
+
+	// 쿠키 주기 · 빼기 (Phase 109) — 운영진 누구나, 한 번에 ±1~10000, 기록에 남는다
+	cookies: async ({ params, request, locals }) => {
+		const n = Number((await request.formData()).get('n'));
+		if (!Number.isInteger(n) || n === 0 || Math.abs(n) > 10000) return fail(400, { error: '-10000~10000 사이의 0이 아닌 정수로 적어 주세요' });
+		try {
+			await adminRpc('admin_grant_cookies', { p_staff: locals.staff!.id, p_user: params.id, p_delta: n });
+		} catch (e) {
+			if (String((e as Error)?.message).includes('not_enough_cookies')) return fail(400, { error: '가진 쿠키보다 많이 뺄 수 없어요' });
+			return friendly(e);
+		}
+		return { done: n > 0 ? `쿠키 ${n}개를 줬어요` : `쿠키 ${-n}개를 뺐어요` };
 	},
 
 	// 특별 업적 주기 · 거두기 (Phase 44) — 운영진 누구나, 기록에 남는다

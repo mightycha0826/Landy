@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { isRedirect } from '@sveltejs/kit';
 import { badgeCode, integerFields, noticeError, noticeInput } from '../src/lib/server/adminForms.ts';
-import { AI_INTEGER_FIELDS, INTEGER_FIELDS, maintenanceInput } from '../src/lib/server/adminSettings.ts';
+import { AI_INTEGER_FIELDS, INTEGER_FIELDS, maintenanceInput, xmasInput } from '../src/lib/server/adminSettings.ts';
 import { moderateBatch } from '../src/lib/server/moderationBatch.ts';
 import { bearerToken, jsonObject, positiveId } from '../src/lib/server/request.ts';
 import { isStaffRole } from '../src/lib/adminRoles.ts';
@@ -89,6 +89,14 @@ await test('가까운 시작·빈 시작은 즉시 켜고, 끄기는 예약도 �
 	assert.equal(immediate.startsAt, null);
 	assert.equal(maintenanceInput(form({ on: true }), now).patch.maintenance, true);
 	assert.deepEqual(maintenanceInput(form({ on: false, at: '2026-10-02T10:00' }), now).patch, { maintenance: false, maintenance_at: '' });
+});
+await test('크리스마스 기간 (Phase 109): 한국 시각 → UTC, 비우면 지우고, 순서가 틀리면 저장하지 않는다', () => {
+	assert.deepEqual(xmasInput(form({ from: '2026-12-22T00:00', open_at: '2026-12-25T00:00', until: '2026-12-31T23:59' })).patch,
+		{ xmas_from: '2026-12-21T15:00:00.000Z', xmas_open_at: '2026-12-24T15:00:00.000Z', xmas_until: '2026-12-31T14:59:00.000Z' });
+	assert.deepEqual(xmasInput(form({})).patch, { xmas_from: '', xmas_open_at: '', xmas_until: '' });
+	assert.deepEqual(xmasInput(form({ from: '2026-12-31T00:00', until: '2026-12-22T00:00' })), { error: '끝나는 시각은 시작 시각보다 뒤여야 해요' });
+	assert.deepEqual(xmasInput(form({ from: '2026-12-22T00:00', open_at: '2027-01-02T00:00', until: '2026-12-31T23:59' })), { error: '트리 공개 시각은 이벤트 기간 안이어야 해요' });
+	assert.deepEqual(xmasInput(form({ from: 'oops' })), { error: '시각을 확인해 주세요' });
 });
 await test('잘못된 날짜·예약보다 이른 종료는 저장 패치를 만들지 않는다', () => {
 	assert.deepEqual(maintenanceInput(form({ on: true, at: 'oops' }), now), { error: '시각을 확인해 주세요' });

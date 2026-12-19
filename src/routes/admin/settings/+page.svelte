@@ -188,6 +188,33 @@
 	</form>
 {/if}
 
+<!-- 크리스마스 이벤트 기간 (Phase 109) — 트리 · 미션 · 상점이 이 시각을 따른다. 학생 앱은 설정을 다시 읽을 때 반영 -->
+<h2 class="a-h2 sub">크리스마스 이벤트 기간</h2>
+{#if s.xmas_from === undefined}
+	<p class="muted small">DB 에 Phase 109 를 반영하면 여기서 바꿀 수 있어요 (supabase/migrations/20261220120000_xmas_cookies_phase109.sql).</p>
+{:else}
+	{@const nowMs = Date.now()}
+	<p class="muted small gate-state">
+		지금 <b>{!s.xmas_from || !s.xmas_until ? '이벤트 없음' : nowMs < Date.parse(s.xmas_from) ? '시작 전' : nowMs > Date.parse(s.xmas_until) ? '끝남' : '진행 중'}</b>
+		{#if s.xmas_open_at}· 트리 공개 {fmtWhen(s.xmas_open_at)}{/if}
+	</p>
+	<form method="POST" action="?/xmas" use:enhance={ack({ keep: true })} class="form">
+		<label class="row">
+			<span class="label">시작<small>트리 꾸미기 · 미션 · 쿠키 상점이 열려요</small></span>
+			<input class="field" type="datetime-local" name="from" value={s.xmas_from ? toLocal(s.xmas_from) : ''} disabled={!isAdmin} />
+		</label>
+		<label class="row">
+			<span class="label">트리 공개<small>이 시각에 트리에 달린 편지 내용이 주인에게 보여요</small></span>
+			<input class="field" type="datetime-local" name="open_at" value={s.xmas_open_at ? toLocal(s.xmas_open_at) : ''} disabled={!isAdmin} />
+		</label>
+		<label class="row">
+			<span class="label">끝<small>이벤트 미션 · 배너가 끝나요. 세 칸을 모두 비우면 이벤트 없음</small></span>
+			<input class="field" type="datetime-local" name="until" value={s.xmas_until ? toLocal(s.xmas_until) : ''} disabled={!isAdmin} />
+		</label>
+		{#if isAdmin}<button class="btn save">기간 저장</button>{/if}
+	</form>
+{/if}
+
 <h2 class="a-h2 sub">검열봇 · AI 대화 상대</h2>
 {#if !aiReady}
 	<p class="muted small">DB 에 Phase 19 를 반영하면 여기서 켤 수 있어요 (schema.sql 다시 실행).</p>
