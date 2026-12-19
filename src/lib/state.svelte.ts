@@ -21,6 +21,8 @@ export const S = $state({
 	profileLoading: false,
 	/** 비밀번호를 설정했는지 — 안 했으면 다음 로그인도 인증 코드로 해야 한다 */
 	hasPassword: null as boolean | null,
+	/** 개발자 서버에 들어갈 수 있나 (Phase 118 — 관리자 · 개발자). null = 아직 모름(또는 DB 가 Phase 118 전) */
+	devAccess: null as boolean | null,
 	/**
 	 * 내 이름 (Phase 23 이름 편지) — 명렬표(학번)에서 오거나(roster), 명렬표에 없으면 한 번 직접 적는다(self).
 	 * undefined = 아직 모름(또는 DB 가 Phase 23 전), null = 이름이 없어 적어야 함
@@ -126,6 +128,7 @@ function selectSession(session: Session | null) {
 		S.profile = null;
 		S.settings = null;
 		S.hasPassword = null;
+		S.devAccess = null;
 		S.me = undefined;
 		S.maint = null;
 		S.maintAt = null;
@@ -265,8 +268,9 @@ export async function loadAccount() {
 	if (error) throw error;
 	if (!data) throw new Error('account_missing');
 	if (!accountIsCurrent(token)) return;
-	const a = data as { has_password?: boolean; name?: string | null; grade?: number | null; name_source?: 'roster' | 'self' } | null;
+	const a = data as { has_password?: boolean; name?: string | null; grade?: number | null; name_source?: 'roster' | 'self'; dev_access?: boolean } | null;
 	S.hasPassword = a?.has_password ?? null;
+	S.devAccess = a?.dev_access ?? false;
 	// 'name' 키가 없으면 DB 가 Phase 23 전 — 이름을 묻지 않는다
 	S.me = !a || !('name' in a) ? undefined : a.name ? { name: a.name, grade: a.grade ?? null, source: a.name_source ?? 'self' } : null;
 }

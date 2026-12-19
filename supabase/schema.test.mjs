@@ -4121,12 +4121,37 @@ console.log('\n[Phase 109] 크리스마스 이벤트 기간 · 쿠키 원장');
 	await expectError('★ 학생은 부를 수 없다', () => rowsAs(u, `select public.admin_grant_cookies($1, $1, 5)`, [u]), 'permission denied');
 }
 
+console.log('\n[Phase 118] 개발자 서버 — 점검 중에도 관리자 · 개발자는 쓴다');
+{
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	await db.exec(readFileSync(here + 'migrations/20261220140000_dev_server_phase118.sql', 'utf8')); // 앞 검사가 다시 실행한 옛 마이그레이션이 heartbeat 를 되돌렸다
+	const [stu, boss, dev, mod] = [await person('m', 'f'), await person('f', 'm'), await person('m', 'f'), await person('f', 'm')];
+	await db.query(`insert into private.staff (user_id, role) values ($1, 'admin'), ($2, 'developer'), ($3, 'moderator')`, [boss, dev, mod]);
+	const acc = async (u) => (await rpcAs(u, 'my_account')).dev_access;
+	check('★ 개발자 서버 자격: 관리자 · 개발자만', (await acc(boss)) === true && (await acc(dev)) === true && (await acc(mod)) === false && (await acc(stu)) === false);
+	await svc('admin_update_settings', { maintenance: true, maintenance_msg: '점검 중' }, adm);
+	await resetPool();
+	check('★ 점검 중: 학생 · 운영자는 새 대화 못 찾는다', (await match(stu)).status === 'service_closed' && (await match(mod)).status === 'service_closed');
+	const b = await match(boss);
+	check('★ 점검 중: 관리자는 찾기가 된다', b.status !== 'service_closed', JSON.stringify(b));
+	const d = await match(dev);
+	check('★ 점검 중: 개발자도 — 둘이 서로 만난다', d.status !== 'service_closed' && ['matched', 'joined', 'ok'].some((s) => JSON.stringify(d).includes(s)), JSON.stringify(d));
+	const hb = await rpcAs(boss, 'heartbeat', true);
+	check('★ 점검 화면 신호는 관리자에게도 그대로 (본 서버에서는 점검 화면)', hb.maintenance?.msg === '점검 중', JSON.stringify(hb.maintenance));
+	check('학생 박동도 점검 중', (await rpcAs(stu, 'heartbeat', true)).maintenance?.msg === '점검 중');
+	check('★ 로그인한 사람이 없는 곳(운영 콘솔 · 예약 작업)은 점검 그대로', (await one('select private.in_maintenance() m')).m === true);
+	await svc('admin_update_settings', { maintenance: false, maintenance_at: '' }, adm);
+	await resetPool();
+	check('점검이 끝나면 학생도 찾기가 된다', (await match(stu)).status !== 'service_closed');
+	await resetPool();
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220140000_dev_server_phase118.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

@@ -7,8 +7,9 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { hasSupabase } from '$lib/supabase';
-	import { S, UI, init, retryAccount, startClock, toasts } from '$lib/state.svelte';
+	import { S, UI, init, retryAccount, signOut, startClock, toasts } from '$lib/state.svelte';
 	import Maintenance from '$lib/ui/Maintenance.svelte';
+	import { DEV_SERVER } from '$lib/devServer';
 	import OfflineBar from '$lib/ui/OfflineBar.svelte';
 	import { loadThemeColor } from '$lib/themeColor.svelte';
 	import { loadTheme } from '$lib/theme.svelte';
@@ -218,7 +219,14 @@
 		<p>{S.bootError}</p>
 		<button class="btn" onclick={() => void retryAccount()} disabled={S.profileLoading}>다시 시도</button>
 	</div>
-{:else if S.maint && S.session}
+{:else if DEV_SERVER && S.session && S.devAccess === false}
+	<!-- 개발자 서버 (Phase 118) — 관리자 · 개발자만. 학생은 본 서버로 -->
+	<div class="page setup" role="alert">
+		<h1 class="title">개발자 서버예요</h1>
+		<p>관리자 · 개발자 계정만 쓸 수 있어요. 랜디는 원래 주소에서 써 주세요.</p>
+		<button class="btn" onclick={() => void signOut()}>로그아웃</button>
+	</div>
+{:else if S.maint && S.session && !(DEV_SERVER && S.devAccess)}
 	<!-- 서버 점검 (Phase 52) — 앱 전체를 가린다. 끝나면 다음 박동(1분)이나 앱으로 돌아올 때 저절로 풀린다 -->
 	<Maintenance msg={S.maint.msg} until={S.maint.until} />
 {:else if !S.booted || (S.session && (S.profileLoading || (UI.standalone && mustOnboard && page.url.pathname !== '/onboarding')))}
@@ -232,6 +240,11 @@
 	{#key S.accountVersion}
 		{@render children()}
 	{/key}
+{/if}
+
+{#if DEV_SERVER}
+	<!-- 개발자 서버 표시 (Phase 118) — 본 서버와 헷갈리지 않게 늘 위에. 점검 중이면 같이 알린다 -->
+	<div class="dev-ribbon" aria-hidden="true">개발자 서버{S.maint ? ' · 본 서버 점검 중' : ''}</div>
 {/if}
 
 {#if !isAdmin}
@@ -250,6 +263,22 @@
 </div>
 
 <style>
+	/* 개발자 서버 표시 — 위쪽 가운데 작은 알약, 누르는 것을 가리지 않는다 */
+	.dev-ribbon {
+		position: fixed;
+		top: calc(var(--safe-top) + 2px);
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 200;
+		padding: 2px 10px;
+		border-radius: 999px;
+		background: #1f7a3a;
+		color: #fff;
+		font-size: 11px;
+		font-weight: 700;
+		white-space: nowrap;
+		pointer-events: none;
+	}
 	.update-note { position: fixed; top: var(--safe-top); inset-inline: 12px; z-index: 100; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 	.update-note button { margin-left: 12px; min-height: 44px; font-weight: 600; color: var(--accent); }
 	.setup {

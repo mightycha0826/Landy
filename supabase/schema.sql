@@ -1496,7 +1496,9 @@ $fn$;
 create or replace function public.my_account()
 returns jsonb language sql security definer set search_path = public, auth stable as $fn$
   select jsonb_build_object('has_password', coalesce(u.encrypted_password, '') <> '',
-                            'name', p.name, 'grade', p.grade, 'name_source', p.source)
+                            'name', p.name, 'grade', p.grade, 'name_source', p.source,
+                            -- Phase 118 — 개발자 서버에 들어갈 수 있나 (관리자 · 개발자), 점검 중에도 쓸 수 있다
+                            'dev_access', exists (select 1 from private.staff s where s.user_id = u.id and s.role in ('admin', 'developer')))
     from auth.users u cross join lateral private.person(u.id) p
    where u.id = auth.uid();
 $fn$;
@@ -1524,8 +1526,8 @@ begin
   -- 서버 점검(Phase 52) — 앱이 1분마다 보내는 이 박동의 대답으로 알린다(요청을 따로 늘리지 않는다)
   -- 예약(Phase 53): 시각이 지나면 점검 중으로 치고, 아직이면 24시간 안의 예약을 미리 알린다(홈 예고)
   return jsonb_build_object('server_now', now(),
-    'maintenance', case when private.in_maintenance() then jsonb_build_object('msg', cfg.maintenance_msg, 'until', cfg.maintenance_until) end,
-    'maintenance_at', case when not private.in_maintenance() and cfg.maintenance_at > now() and cfg.maintenance_at < now() + interval '24 hours'
+    'maintenance', case when private.maint_global() then jsonb_build_object('msg', cfg.maintenance_msg, 'until', cfg.maintenance_until) end,
+    'maintenance_at', case when not private.maint_global() and cfg.maintenance_at > now() and cfg.maintenance_at < now() + interval '24 hours'
                            then cfg.maintenance_at end,
     -- 새로 딴 업적이 있나 (Phase 55) — 앱이 10분마다 따로 묻던 것을 박동에 싣는다. 있을 때만 앱이 new_achievements() 를 부른다
     'ach_new', p_online and exists (select 1 from private.user_achievements a join public.profiles p on p.id = a.user_id
@@ -5911,10 +5913,19 @@ alter table public.app_settings add column if not exists maintenance_until times
 -- ════════════════════════════════════════════════════════════════════
 alter table public.app_settings add column if not exists maintenance_at timestamptz;
 
-create or replace function private.in_maintenance()
+-- 전체 점검 상태 (Phase 118 — 점검 화면 신호 · 운영 콘솔용)
+create or replace function private.maint_global()
 returns boolean language sql stable security definer set search_path = '' as $fn$
   select coalesce((select s.maintenance or (s.maintenance_at is not null and s.maintenance_at <= now())
                      from public.app_settings s where s.id), false);
+$fn$;
+revoke all on function private.maint_global() from public, anon, authenticated;
+
+-- 이 요청을 막아야 하는 점검인가 — 관리자 · 개발자는 아니다 (Phase 118 개발자 서버)
+create or replace function private.in_maintenance()
+returns boolean language sql stable security definer set search_path = '' as $fn$
+  select private.maint_global()
+     and not exists (select 1 from private.staff s where s.user_id = auth.uid() and s.role in ('admin', 'developer'));
 $fn$;
 revoke all on function private.in_maintenance() from public, anon, authenticated;
 
@@ -8295,3 +8306,18 @@ begin
 end
 $do$;
 notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+--  Phase 118 — 개발자 서버: 서버 점검 중에도 관리자 · 개발자는 그대로 쓴다
+--
+--  · 주소가 둘 — 본 서버(Worker cnsatinder)와 개발자 서버(Worker cnsatinder-dev, wrangler.jsonc 의 env.dev).
+--    DB 는 같다. 개발자 서버에 새 버전을 바로 올려(npx wrangler deploy --env dev) 점검 중에 먼저 써 보고
+--    본 서버는 운영 화면 › 업데이트로 반영한 뒤 점검을 끈다.
+--  · 점검이 막는 곳(매칭 · 편지 · AI 대화 · 연락해보기)은 모두 private.in_maintenance() 를 본다 —
+--    이제 로그인한 사람이 관리자 · 개발자면 점검이 아닌 것으로 답한다. 운영 콘솔 · 예약 작업은 로그인한 사람이 없어(auth.uid() null)
+--    예전과 같다.
+--  · 점검 화면을 띄우는 신호(heartbeat 의 maintenance)는 전체 상태(private.maint_global)를 그대로 보낸다 —
+--    본 서버에서는 관리자도 점검 화면을 보고, 개발자 서버 앱만 dev_access(my_account) 인 사람에게 점검 화면을 띄우지 않는다.
+--  실DB 는 supabase/migrations/20261220140000_dev_server_phase118.sql 을 실행한다 (여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+--  (함수는 Phase 53 자리의 private.maint_global · private.in_maintenance, my_account · heartbeat 는 제자리에서 고쳤다)

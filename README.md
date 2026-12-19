@@ -968,4 +968,12 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       쿠키 잔액 `profiles.cookies`(학생은 읽기만) + 원장 `private.cookie_ledger` — 증감은 `private.cookie_add` 하나로, 같은 보상 두 번 · 0 밑 잔액 불가.
       관리자 › 사용자에서 쿠키 주기 · 빼기(기록에 남음). 버는 곳 · 쓰는 곳은 Phase 110 · 112.
       실DB 미반영 (`supabase/migrations/20261220120000_xmas_cookies_phase109.sql`).
+- [ ] **Phase 118 — 개발자 서버: 서버 점검 중에도 관리자 · 개발자는 그대로** —
+      주소 둘, DB 하나. 본 서버 Worker `cnsatinder` 옆에 개발자 서버 Worker `cnsatinder-dev`(`wrangler.jsonc` 의 `env.dev`, 변수 `PUBLIC_DEV_SERVER=1`, cron 없음).
+      점검이 막는 곳(매칭 · 편지 · AI 대화 · 연락해보기)은 `private.in_maintenance()` 를 보는데, 이제 로그인한 사람이 관리자 · 개발자면 막지 않는다
+      (전체 상태는 `private.maint_global()` — 박동의 점검 화면 신호 · 운영 콘솔 · 예약 작업은 그대로). 그래서 본 서버에서는 관리자도 점검 화면을 보고,
+      개발자 서버 앱만 `my_account.dev_access` 인 사람에게 점검 화면 대신 위쪽 "개발자 서버 · 본 서버 점검 중" 표시를 띄운다. 학생이 개발자 서버를 열면 안내 + 로그아웃.
+      올리기: `npm run build` → `npx wrangler deploy --env dev` (처음 한 번은 Cloudflare 대시보드 › cnsatinder-dev 에 본 서버와 같은 변수 · 비밀값을 넣는다 —
+      Supabase 주소 · 키, 세션 비밀, VAPID). 푸시 알림 · 예약 작업은 본 서버만 돈다. 점검 중 순서: 점검 켜기 → 개발자 서버에서 새 버전 확인 → 운영 화면 › 업데이트 → 점검 끄기.
+      실DB 미반영 (`supabase/migrations/20261220140000_dev_server_phase118.sql`). 스키마 테스트 [Phase 118] · 화면 dev-server.
 - [ ] Phase 7 — (보류) Durable Object 전송 계층. 학술탐구 큐 · 벤치는 별도 저장소(serverless-log-queue)에서 진행하고, 앱 적용 여부는 실험 결과를 본 뒤 따로 정한다.

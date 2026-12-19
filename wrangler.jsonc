@@ -22,5 +22,16 @@
 	// ★ 환경변수는 이 파일이 아니라 Cloudflare 대시보드(Settings > Variables and Secrets)에 둔다.
 	//   레포가 공개라 프로젝트 주소도 여기 적지 않는다.
 	//   keep_vars 가 없으면 배포할 때마다 대시보드의 일반 변수가 지워진다. (Secret 은 원래 유지됨)
-	"keep_vars": true
+	"keep_vars": true,
+	// 개발자 서버 (Phase 118) — `npx wrangler deploy --env dev` 로 Worker "cnsatinder-dev" 에 올린다. DB 는 본 서버와 같다.
+	// 관리자 · 개발자만 쓰고, 서버 점검 중에도 들어간다. 대시보드 변수(Supabase 주소 · 키 · 세션 비밀 · VAPID)는 이 Worker 에도 따로 넣는다.
+	// ai · triggers 는 env 로 이어지지 않아 다시 적는다 — cron 은 본 서버 하나만 돌아야 하므로 비운다.
+	"env": {
+		"dev": {
+			"name": "cnsatinder-dev",
+			"vars": { "PUBLIC_DEV_SERVER": "1" },
+			"triggers": { "crons": [] },
+			"ai": { "binding": "AI" }
+		}
+	}
 }
