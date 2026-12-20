@@ -37,20 +37,33 @@
 		[100, 234, 100],
 		[166, 318, 132]
 	];
-	const N = [3, 4, 5];
-	function tier([top, bot, half]: number[], n: number) {
-		const h = bot - top;
-		const seg = (half * 2) / n;
-		let d = `M150 ${top} Q${150 - half * 0.62} ${top + h * 0.4} ${150 - half} ${bot - 8}`;
-		for (let i = 0; i < n; i++) d += ` a${seg / 2} 11 0 0 0 ${seg} 0`;
-		return d + ` Q${150 + half * 0.62} ${top + h * 0.4} 150 ${top}Z`;
+	const N = [4, 5, 6];
+	const FLAT = 0.62; // 혹 높이 = 폭의 이만큼 (납작한 타원)
+	// 층 모양 = 옆선 둘 + 아래 동그란 혹 n 개(살짝 겹친 원). 옆선은 맨 끝 원에 접선으로 닿아 모서리가 둥글다
+	function outline([top, bot, half]: number[], n: number) {
+		const r = (2 * half) / (2 + 1.6 * (n - 1));
+		const s = 1.6 * r;
+		const cy = bot - r * FLAT;
+		const cx = (i: number) => 150 - half + r + s * i;
+		// 타원은 세로로 1/FLAT 늘린 원으로 계산하고 되돌린다 (접선 · 만나는 점은 늘려도 그대로)
+		const back = (y: number) => cy + (y - cy) * FLAT;
+		const top2 = cy - (cy - top) / FLAT;
+		const dip = back(cy + Math.sqrt(r * r - (s / 2) ** 2)); // 혹 사이 오목한 자리
+		// 꼭대기에서 맨 왼쪽 원에 그은 바깥 접선의 닿는 점
+		const dx = cx(0) - 150, dy = cy - top2, d = Math.hypot(dx, dy), len = Math.sqrt(d * d - r * r);
+		const th = Math.atan2(dy, dx) + Math.asin(r / d);
+		const T = [150 + len * Math.cos(th), back(top2 + len * Math.sin(th))];
+		const pts = [T, ...Array.from({ length: n - 1 }, (_, i) => [cx(i) + s / 2, dip]), [300 - T[0], T[1]]];
+		let bottom = '';
+		for (let i = 0; i < n; i++) {
+			const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+			const a0 = Math.atan2((y0 - cy) / FLAT, x0 - cx(i)), a1 = Math.atan2((y1 - cy) / FLAT, x1 - cx(i));
+			const span = (((a0 - a1) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+			bottom += ` A${r} ${r * FLAT} 0 ${span > Math.PI ? 1 : 0} 0 ${x1} ${y1}`;
+		}
+		return { shape: `M150 ${top} L${T[0]} ${T[1]}${bottom} Z`, rim: `M${T[0]} ${T[1]}${bottom}` };
 	}
-	function scallop([, bot, half]: number[], n: number) {
-		const seg = (half * 2) / n;
-		let d = `M${150 - half} ${bot - 8}`;
-		for (let i = 0; i < n; i++) d += ` a${seg / 2} 11 0 0 0 ${seg} 0`;
-		return d;
-	}
+	const SHAPES = TIERS.map((t, i) => outline(t, N[i]));
 	// 금빛 줄 — 층마다 비스듬히 늘어진 줄 하나와 구슬
 	const GARLAND = TIERS.map(([top, bot, half]) => {
 		const h = bot - top;
@@ -78,11 +91,11 @@
 		<rect x="132" y="300" width="36" height="50" rx="3" fill="#6b3a22" />
 
 		{#each [2, 1, 0] as t (t)}
-			{#if t < 2}<path d={tier(TIERS[t], N[t])} fill={SHADE} transform="translate(0 9)" />{/if}
-			<path d={tier(TIERS[t], N[t])} fill={LEAF} />
-			{#if skin === 'snow'}<path d={scallop(TIERS[t], N[t])} stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" />{/if}
+			{#if t < 2}<path d={SHAPES[t].shape} fill={SHADE} transform="translate(0 9)" />{/if}
+			<path d={SHAPES[t].shape} fill={LEAF} />
+			{#if skin === 'snow'}<path d={SHAPES[t].rim} stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" />{/if}
 			<!-- 금빛 줄은 그 층 안에만 -->
-			<clipPath id="{uid}-c{t}"><path d={tier(TIERS[t], N[t])} /></clipPath>
+			<clipPath id="{uid}-c{t}"><path d={SHAPES[t].shape} /></clipPath>
 			<g clip-path="url(#{uid}-c{t})">
 				<path d={GARLAND[t].d} stroke={GOLD} stroke-width="4" fill="none" stroke-linecap="round" />
 				{#each GARLAND[t].beads as [x, y], i (i)}<circle cx={x} cy={y} r="5.5" fill={GOLD} />{/each}
