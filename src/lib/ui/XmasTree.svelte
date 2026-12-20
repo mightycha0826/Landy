@@ -1,20 +1,22 @@
 <script lang="ts">
 	/**
-	 * 크리스마스 트리 장면 (Phase 113 · 디자인 다시) — 밤하늘 · 달빛 · 내리는 눈 · 눈 쌓인 언덕 · 겹겹이 풍성한 트리(물결 가지 끝에 눈) ·
-	 * 깜빡이는 전구 · 빛나는 별 · 아래 선물 상자. 모양(skin)마다 하늘 · 잎 색이 다르다: pine 초록 숲 · snow 눈 덮인 · night 별밤(오로라).
+	 * 크리스마스 트리 (Phase 113 · 납작한 그림으로 다시) — 바탕 한 색 위에 초록 세 층(아래로 볼록한 물결 끝) · 금빛 줄과 구슬 · 별 · 줄기.
+	 * 모양(skin): pine 크림 바탕 · snow 가지 끝에 눈 · night 밤 바탕에 별.
 	 * 편지 하나가 장식 하나 — 한 쪽에 12개, 넘으면 쪽 넘기기. 장식 아래에 보낸 사람의 익명 이름. onpick 이면 장식을 누른다.
-	 * small — 둘러보기 카드용 (이름 · 눈 · 전구 깜빡임 없이 가볍게). 동작 줄이기면 app.css 가 애니메이션을 끈다.
+	 * small — 둘러보기 카드용 (이름 없이 작게).
 	 */
 	import Ornament from './Ornament.svelte';
 	import type { Note, Skin } from '$lib/tree';
 
 	let { skin, notes = [], onpick, small = false }: { skin: Skin; notes?: Note[]; onpick?: (n: Note) => void; small?: boolean } = $props();
-	const uid = $props.id();
 
+	const uid = $props.id();
 	const PER = 12;
 	const SLOTS = [
-		[150, 96], [126, 144], [176, 150], [102, 202], [150, 190], [200, 206],
-		[128, 232], [176, 236], [80, 276], [122, 268], [180, 270], [222, 278]
+		[150, 98], [126, 132], [176, 130],
+		[108, 184], [152, 178], [196, 186],
+		[88, 252], [128, 240], [174, 242], [214, 254],
+		[118, 292], [184, 294]
 	];
 	let pageNo = $state(0);
 	const pages = $derived(Math.max(1, Math.ceil(notes.length / PER)));
@@ -23,146 +25,71 @@
 	});
 	const shown = $derived(notes.slice(pageNo * PER, pageNo * PER + PER));
 
-	const PAL = {
-		pine: { sky: ['#0b1838', '#22346b'], leaf: ['#4cb36f', '#1f6e42'], edge: '#155232', rim: '#e9fff1', rimW: 2.4 },
-		snow: { sky: ['#2b3f73', '#8e9bd0'], leaf: ['#5fae9a', '#2a6d63'], edge: '#1f5850', rim: '#ffffff', rimW: 6 },
-		night: { sky: ['#040918', '#111f48'], leaf: ['#2d7a55', '#0f3c2b'], edge: '#0a2c1f', rim: '#cfeedd', rimW: 2 }
-	} as const;
-	const pal = $derived(PAL[skin] ?? PAL.pine);
+	// 납작한 그림 — 바탕 한 색 · 초록 세 층 · 금빛 줄 · 별 · 줄기. 모양(skin)은 바탕 · 가지 끝만 다르다
+	const BG = { pine: '#f3eee2', snow: '#e5eef7', night: '#1d2647' } as const;
+	const LEAF = '#2f6f3e';
+	const SHADE = '#24572f';
+	const GOLD = '#e8b84a';
 
-	// 층 — 꼭대기에서 아래로 넓어지고, 아랫단은 물결(가지 끝)
+	// 층 [꼭대기, 아랫단, 반폭] — 아랫단은 아래로 볼록한 물결
 	const TIERS = [
-		[40, 120, 54],
-		[82, 184, 84],
-		[126, 248, 112],
-		[172, 308, 136]
+		[50, 152, 66],
+		[100, 234, 100],
+		[166, 318, 132]
 	];
-	function body(top: number, bot: number, half: number) {
+	const N = [3, 4, 5];
+	function tier([top, bot, half]: number[], n: number) {
 		const h = bot - top;
-		const n = 5;
 		const seg = (half * 2) / n;
-		let d = `M150 ${top} C${150 - half * 0.3} ${top + h * 0.3} ${150 - half * 0.72} ${bot - h * 0.28} ${150 - half} ${bot}`;
-		for (let i = 0; i < n; i++) d += ` q${seg / 2} ${9} ${seg} 0`;
-		d += ` C${150 + half * 0.72} ${bot - h * 0.28} ${150 + half * 0.3} ${top + h * 0.3} 150 ${top}Z`;
+		let d = `M150 ${top} Q${150 - half * 0.62} ${top + h * 0.4} ${150 - half} ${bot - 8}`;
+		for (let i = 0; i < n; i++) d += ` a${seg / 2} 11 0 0 0 ${seg} 0`;
+		return d + ` Q${150 + half * 0.62} ${top + h * 0.4} 150 ${top}Z`;
+	}
+	function scallop([, bot, half]: number[], n: number) {
+		const seg = (half * 2) / n;
+		let d = `M${150 - half} ${bot - 8}`;
+		for (let i = 0; i < n; i++) d += ` a${seg / 2} 11 0 0 0 ${seg} 0`;
 		return d;
 	}
-	function rim(bot: number, half: number) {
-		const n = 5;
-		const seg = (half * 2) / n;
-		let d = `M${150 - half} ${bot}`;
-		for (let i = 0; i < n; i++) d += ` q${seg / 2} ${9} ${seg} 0`;
-		return d;
-	}
-	// 전구 — 층마다 늘어진 줄 위에
-	const LIGHTS = TIERS.flatMap(([top, bot, half], t) => {
-		const k = 3 + t * 2;
-		return Array.from({ length: k }, (_, i) => {
-			const f = (i + 0.5) / k;
-			const x = 150 - half * 0.78 + half * 1.56 * f;
-			const y = bot - 22 + Math.sin(f * Math.PI) * 10 - (1 - f) * 6;
-			return [x, y, (t * 7 + i) % 4] as const;
-		});
+	// 금빛 줄 — 층마다 비스듬히 늘어진 줄 하나와 구슬
+	const GARLAND = TIERS.map(([top, bot, half]) => {
+		const h = bot - top;
+		const a = [150 - half * 0.62, top + h * 0.5];
+		const c = [150, top + h * 0.95];
+		const b = [150 + half * 0.66, top + h * 0.38];
+		const at = (t: number) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * (1 - t) * t * c[k] + t * t * b[k]);
+		return { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, beads: [0.15, 0.5, 0.85].map(at) };
 	});
-	const BULB = ['#ffd45c', '#ff6b7a', '#7fd8ff', '#b8ff8f'];
-	const SWAG = TIERS.map(([, bot, half]) => `M${150 - half * 0.8} ${bot - 26} Q150 ${bot - 4} ${150 + half * 0.8} ${bot - 30}`);
-	const STARS = [[24, 30], [62, 74], [252, 46], [276, 118], [40, 150], [220, 22], [98, 22], [264, 196], [18, 222], [190, 70]];
-	const FLAKES = Array.from({ length: 26 }, (_, i) => ({ x: (i * 37) % 300, d: 7 + ((i * 13) % 7), o: (i * 0.73) % 6, r: 1 + (i % 3) * 0.6 }));
+	// 별 — 둥근 모서리
+	const STAR = Array.from({ length: 10 }, (_, i) => {
+		const r = i % 2 ? 10.5 : 23;
+		const a = (Math.PI / 5) * i - Math.PI / 2;
+		return `${150 + r * Math.cos(a)},${46 + r * Math.sin(a)}`;
+	}).join(' ');
+	const DOTS = [[30, 40], [70, 92], [258, 52], [272, 140], [36, 176], [226, 24], [96, 30], [262, 230], [22, 260]];
 </script>
 
-<div class="tree {skin}" class:small>
+<div class="tree {skin}" class:small style:background={BG[skin] ?? BG.pine}>
 	<svg viewBox="0 0 300 380" aria-hidden="true">
-		<defs>
-			<linearGradient id="{uid}-sky" x1="0" y1="0" x2="0" y2="1">
-				<stop offset="0" stop-color={pal.sky[0]} />
-				<stop offset="1" stop-color={pal.sky[1]} />
-			</linearGradient>
-			<radialGradient id="{uid}-moon" cx="0.82" cy="0.12" r="0.45">
-				<stop offset="0" stop-color="#fff3c9" stop-opacity="0.55" />
-				<stop offset="1" stop-color="#fff3c9" stop-opacity="0" />
-			</radialGradient>
-			<linearGradient id="{uid}-leaf" x1="0" y1="0" x2="1" y2="1">
-				<stop offset="0" stop-color={pal.leaf[0]} />
-				<stop offset="1" stop-color={pal.leaf[1]} />
-			</linearGradient>
-			<radialGradient id="{uid}-halo">
-				<stop offset="0" stop-color="#ffe9a3" stop-opacity="0.9" />
-				<stop offset="1" stop-color="#ffe9a3" stop-opacity="0" />
-			</radialGradient>
-			<linearGradient id="{uid}-snow" x1="0" y1="0" x2="0" y2="1">
-				<stop offset="0" stop-color="#ffffff" />
-				<stop offset="1" stop-color="#dfe8f7" />
-			</linearGradient>
-			<linearGradient id="{uid}-aurora" x1="0" y1="0" x2="1" y2="0">
-				<stop offset="0" stop-color="#3cf0b0" stop-opacity="0" />
-				<stop offset="0.4" stop-color="#3cf0b0" stop-opacity="0.35" />
-				<stop offset="0.75" stop-color="#9d6bff" stop-opacity="0.3" />
-				<stop offset="1" stop-color="#9d6bff" stop-opacity="0" />
-			</linearGradient>
-		</defs>
-
-		<rect width="300" height="380" fill="url(#{uid}-sky)" />
-		<rect width="300" height="380" fill="url(#{uid}-moon)" />
-		<circle cx="248" cy="48" r="15" fill="#fff6dc" opacity="0.95" />
-		<circle cx="243" cy="44" r="3" fill="#e8dcb4" opacity="0.6" />
-		<circle cx="252" cy="54" r="2" fill="#e8dcb4" opacity="0.5" />
 		{#if skin === 'night'}
-			<path d="M-10 92 C60 50 120 110 190 66 S290 40 320 70 L320 104 C260 84 210 132 150 112 S40 96 -10 128Z" fill="url(#{uid}-aurora)" />
+			{#each DOTS as [x, y], i (i)}<circle cx={x} cy={y} r={i % 3 ? 1.4 : 2} fill="#fff" opacity="0.8" />{/each}
 		{/if}
-		{#each STARS as [x, y], i (i)}
-			<circle class="twinkle" cx={x} cy={y} r={i % 3 === 0 ? 1.6 : 1.1} fill="#fff" style:--o="{(i * 0.37) % 2}s" />
-		{/each}
+		<ellipse cx="150" cy="350" rx="104" ry="9" fill={skin === 'night' ? '#141b36' : '#000'} opacity={skin === 'night' ? 1 : 0.07} />
+		<rect x="132" y="300" width="36" height="50" rx="3" fill="#6b3a22" />
 
-		<!-- 언덕 -->
-		<path d="M0 322 Q70 300 150 316 T300 308 V380 H0Z" fill="#c9d6ee" opacity="0.6" />
-		<path d="M0 336 Q90 318 170 334 T300 330 V380 H0Z" fill="url(#{uid}-snow)" />
-
-		<!-- 줄기 · 그림자 -->
-		<ellipse cx="150" cy="334" rx="96" ry="8" fill="#0b1838" opacity="0.18" />
-		<rect x="139" y="300" width="22" height="32" rx="3" fill="#7a4a2a" />
-		<rect x="150" y="300" width="11" height="32" rx="2" fill="#5e3820" />
-
-		<!-- 층 (아래부터) -->
-		{#each [...TIERS].reverse() as [top, bot, half] (top)}
-			<path d={body(top, bot, half)} fill={pal.edge} transform="translate(0 4)" />
-			<path d={body(top, bot, half)} fill="url(#{uid}-leaf)" />
-			<path d="M150 {top + 6} C{150 - half * 0.25} {top + (bot - top) * 0.35} {150 - half * 0.55} {bot - (bot - top) * 0.3} {150 - half * 0.82} {bot - 6}" stroke="#ffffff" stroke-opacity="0.12" stroke-width="7" fill="none" stroke-linecap="round" />
-			<path d={rim(bot, half)} stroke={pal.rim} stroke-width={pal.rimW} fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.95" />
-		{/each}
-
-		<!-- 금빛 줄 · 전구 -->
-		{#each SWAG as d (d)}
-			<path {d} stroke="#f3d27c" stroke-width="1.4" fill="none" opacity="0.75" />
-		{/each}
-		{#each LIGHTS as [x, y, c], i (i)}
-			<circle cx={x} cy={y} r="5" fill={BULB[c]} opacity="0.22" class="glow" style:--o="{(i * 0.29) % 1.8}s" />
-			<circle cx={x} cy={y} r="2.2" fill={BULB[c]} class="bulb" style:--o="{(i * 0.29) % 1.8}s" />
-		{/each}
-
-		<!-- 별 -->
-		<circle cx="150" cy="34" r="30" fill="url(#{uid}-halo)" class="halo" />
-		<path d="M150 14l6.2 12.6 13.9 2-10 9.8 2.4 13.8L150 45.7l-12.5 6.5 2.4-13.8-10-9.8 13.9-2z" fill="#ffd24d" stroke="#c9921c" stroke-width="1.3" stroke-linejoin="round" />
-		<path d="M150 20l3.6 7.4" stroke="#fff6cf" stroke-width="1.6" stroke-linecap="round" />
-
-		<!-- 선물 -->
-		<g>
-			<rect x="88" y="310" width="30" height="22" rx="2.5" fill="#c8243a" />
-			<rect x="100" y="310" width="6" height="22" fill="#ffd24d" />
-			<rect x="86" y="306" width="34" height="7" rx="2" fill="#de3249" />
-			<path d="M103 306c-4-7-11-6-8-1M103 306c4-7 11-6 8-1" stroke="#ffd24d" stroke-width="2" fill="none" stroke-linecap="round" />
-			<rect x="178" y="312" width="34" height="20" rx="2.5" fill="#1f7a4a" />
-			<rect x="192" y="312" width="6" height="20" fill="#f4f1e6" />
-			<rect x="176" y="308" width="38" height="6" rx="2" fill="#26905a" />
-			<rect x="160" y="320" width="18" height="13" rx="2" fill="#e7b53c" />
-			<rect x="167" y="320" width="4" height="13" fill="#c8243a" />
-		</g>
-
-		{#if !small}
-			<g class="snowfall">
-				{#each FLAKES as f, i (i)}
-					<circle class="flake" cx={f.x} cy="-8" r={f.r} fill="#fff" style:--d="{f.d}s" style:--o="{-f.o}s" />
-				{/each}
+		{#each [2, 1, 0] as t (t)}
+			{#if t < 2}<path d={tier(TIERS[t], N[t])} fill={SHADE} transform="translate(0 9)" />{/if}
+			<path d={tier(TIERS[t], N[t])} fill={LEAF} />
+			{#if skin === 'snow'}<path d={scallop(TIERS[t], N[t])} stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" />{/if}
+			<!-- 금빛 줄은 그 층 안에만 -->
+			<clipPath id="{uid}-c{t}"><path d={tier(TIERS[t], N[t])} /></clipPath>
+			<g clip-path="url(#{uid}-c{t})">
+				<path d={GARLAND[t].d} stroke={GOLD} stroke-width="4" fill="none" stroke-linecap="round" />
+				{#each GARLAND[t].beads as [x, y], i (i)}<circle cx={x} cy={y} r="5.5" fill={GOLD} />{/each}
 			</g>
-		{/if}
+		{/each}
+
+		<polygon points={STAR} fill={GOLD} stroke={GOLD} stroke-width="7" stroke-linejoin="round" />
 	</svg>
 
 	{#each shown as n, i (pageNo * PER + i)}
@@ -201,66 +128,14 @@
 		aspect-ratio: 300 / 380;
 		border-radius: 28px;
 		overflow: hidden;
-		background: #0b1838;
-		box-shadow:
-			0 18px 40px -18px rgb(8 20 50 / 0.55),
-			inset 0 0 0 1px rgb(255 255 255 / 0.08);
 	}
 	.tree.small {
 		border-radius: 18px;
-		box-shadow: 0 8px 20px -12px rgb(8 20 50 / 0.5);
 	}
 	svg {
 		display: block;
 		width: 100%;
 		height: 100%;
-	}
-	.twinkle {
-		animation: twinkle 2.6s ease-in-out infinite;
-		animation-delay: var(--o);
-	}
-	.bulb,
-	.glow {
-		animation: blink 1.8s ease-in-out infinite;
-		animation-delay: var(--o);
-	}
-	.halo {
-		animation: halo 3s ease-in-out infinite;
-		transform-origin: 150px 34px;
-	}
-	.flake {
-		animation: fall var(--d) linear infinite;
-		animation-delay: var(--o);
-	}
-	.small .twinkle,
-	.small .bulb,
-	.small .glow,
-	.small .halo {
-		animation: none;
-	}
-	@keyframes twinkle {
-		50% {
-			opacity: 0.25;
-		}
-	}
-	@keyframes blink {
-		50% {
-			opacity: 0.45;
-		}
-	}
-	@keyframes halo {
-		50% {
-			transform: scale(1.15);
-			opacity: 0.75;
-		}
-	}
-	@keyframes fall {
-		from {
-			transform: translate(0, 0);
-		}
-		to {
-			transform: translate(-18px, 400px);
-		}
 	}
 	.orn {
 		position: absolute;
@@ -271,7 +146,7 @@
 		padding: 0;
 		background: none;
 		border: 0;
-		filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35));
+		filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.18));
 	}
 	button.orn {
 		transition: transform 0.18s;
