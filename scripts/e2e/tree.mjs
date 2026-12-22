@@ -53,7 +53,7 @@ async function open(state, path) {
 		if (rpc) return json(null);
 		return json([]);
 	});
-	await ctx.addInitScript((s) => { try { localStorage.setItem('push-asked-v1', '1'); localStorage.setItem('sb-fake-proj-auth-token', JSON.stringify(s)); } catch {} }, session);
+	if (!state.guest) await ctx.addInitScript((s) => { try { localStorage.setItem('push-asked-v1', '1'); localStorage.setItem('sb-fake-proj-auth-token', JSON.stringify(s)); } catch {} }, session);
 	const page = await ctx.newPage();
 	await page.goto(BASE + path);
 	await page.waitForTimeout(2500);
@@ -157,6 +157,29 @@ try {
 		await cards.first().click();
 		await page.waitForURL(/\/t\//);
 		check('누르면 그 트리로', page.url().includes('/t/'));
+		await ctx.close();
+	}
+	console.log('[트리] 손님 (인스타 링크 — 설치 · 로그인 없이)');
+	{
+		const view = { status: 'ok', own: false, skin: 'pine', open_at: iso(3 * 86400), notes: notes(5, false).map(({ ornament }) => ({ alias: '', ornament })) };
+		const { ctx, page, calls } = await open({ guest: true, view }, `/t/${TOKEN}?gate`);
+		check('★ 브라우저에서 바로 트리 (설치 화면으로 안 간다)', page.url().includes('/t/') && (await has(page, '친구의 트리')) && (await page.locator('.orn').count()) === 5, page.url());
+		check('이름표 · 뒤로 단추 없음', (await page.locator('.orn .who').count()) === 0 && (await page.getByRole('button', { name: '뒤로' }).count()) === 0);
+		check('★ 서버에는 tree_view 한 번만', calls.length === 1 && calls[0].rpc === 'tree_view', JSON.stringify(calls.map((c) => c.rpc)));
+		await page.screenshot({ path: `${OUT}/tree-guest.png` });
+		await page.getByRole('button', { name: '나도 편지 달기' }).click();
+		check('★ 편지 달기는 설치 안내로', await page.waitForURL(/\/install/, { timeout: 4000 }).then(() => true, () => false));
+		await ctx.close();
+	}
+	{
+		const { ctx, page } = await open({ guest: true, view: { status: 'ok', own: false, skin: 'snow', open_at: iso(3 * 86400), notes: [] } }, `/t/${TOKEN}`);
+		await page.getByRole('button', { name: '나도 편지 달기' }).click();
+		check('앱인데 로그인 전이면 로그인으로', await page.waitForURL(/\/login/, { timeout: 4000 }).then(() => true, () => false));
+		await ctx.close();
+	}
+	{
+		const { ctx, page } = await open({ view: {} }, '/trees?gate');
+		check('다른 화면은 그대로 설치 안내', page.url().includes('/install'), page.url());
 		await ctx.close();
 	}
 	console.log('[트리] 없는 트리');

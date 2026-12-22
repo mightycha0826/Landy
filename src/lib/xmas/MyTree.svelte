@@ -53,7 +53,7 @@
 		if (!tree) return;
 		const url = treeLink(location.origin, tree.token);
 		// 익명 닉네임은 넣지 않는다 — 트리는 실명으로 찾아오므로 (Phase 121)
-		const text = '내 트리에 크리스마스 편지를 달아 줘! 랜디 앱에서 열어 봐';
+		const text = '내 트리에 크리스마스 편지를 달아 줘!';
 		try {
 			if (navigator.share) await navigator.share({ title: '내 트리에 편지를 달아줘', text, url });
 			else {

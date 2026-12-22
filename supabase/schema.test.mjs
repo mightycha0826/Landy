@@ -4534,12 +4534,38 @@ console.log('\n[Phase 122] 오늘의 미션 보상 100쿠키');
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 123] 로그인 없이 트리 보기');
+{
+	await db.exec(readFileSync(here + 'migrations/20261223120000_tree_guest_view_phase123.sql', 'utf8')); // 앞 검사(Phase 121)가 옛 tree_view 로 되돌렸다
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	await setWindow(at(-24), at(-1), at(24 * 7)); // 편지를 여는 날이 지난 뒤에도
+	const [own, w] = [await person('f', 'm'), await person('m', 'f')];
+	await rpcAs(own, 'set_my_name', '손님트리');
+	const token = (await rpcAs(own, 'tree_save', 'night')).token;
+	await rpcAs(w, 'tree_note_add', token, 'bell', '비밀편지내용');
+	const g = await rpcAs(null, 'tree_view', token);
+	check('★ 손님도 트리 모양 · 장식을 본다', g.status === 'ok' && g.skin === 'night' && g.notes.length === 1 && g.notes[0].ornament === 'bell', JSON.stringify(g));
+	const alias = (await rpcAs(w, 'tree_view', token)).notes[0].alias;
+	const name = (await one('select n.name from private.person($1) n', [own])).name;
+	check('★ 손님에게 실명 · 익명 이름 · 편지 내용 · uuid 는 없다', !!alias && !!name && ![alias, name, '비밀편지내용', own, w].some((x) => JSON.stringify(g).includes(x)) && !('owner' in g) && !('cookies' in g), JSON.stringify(g));
+	check('로그인한 학생에게는 그대로 실명', (await rpcAs(w, 'tree_view', token)).owner === name);
+	const denied = async (f, ...a) => rpcAs(null, f, ...a).then(() => false, () => true);
+	check('★ 손님은 달기 · 둘러보기 · 내 트리를 못 부른다', (await denied('tree_note_add', token, 'ball', '안녕')) && (await denied('tree_browse', '', 0)) && (await denied('tree_mine')));
+	check('손님도 없는 트리는 not_found', (await rpcAs(null, 'tree_view', '00000000-0000-4000-8000-000000000000')).status === 'not_found');
+	await setWindow(at(24), at(48), at(24 * 7));
+	check('★ 이벤트 전에는 손님에게 닫힘 (p_preview 를 줘도)', (await rpcAs(null, 'tree_view', token, true)).status === 'closed');
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql', '20261222120000_mission_reward_phase122.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql', '20261222120000_mission_reward_phase122.sql', '20261223120000_tree_guest_view_phase123.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

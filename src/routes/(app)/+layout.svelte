@@ -52,6 +52,8 @@
 	const elapsed = $derived(seeker.seeking ? mmss(Math.floor((S.now - seeker.since) / 1000)) : '');
 
 	const path = $derived(page.url.pathname);
+	/** 트리 링크로 온 손님 (Phase 123) — 브라우저이거나 로그인 전. 편지 · 대화 목록을 묻지 않고 안내 창도 띄우지 않는다 */
+	const guest = $derived(!UI.standalone || !S.session);
 	const showTabs = $derived(path === '/' || path === '/letters' || path === '/me');
 	// 찾기는 탭(홈 · 익명편지 · 프로필)과 잠깐 들여다보고 돌아오는 화면(알림 · 공지 · 설정 · 약관 · 업적)에서 이어진다 —
 	// 찾는 중에 위의 하트 · 설정을 눌렀다고 대기가 사라지지 않게. 그 화면에도 아래 대기 막대를 띄워 매칭되면 이동한다고 미리 알린다.
@@ -89,20 +91,21 @@
 
 	// 안 읽은 편지 — 익명편지 탭 위 빨간 점. 앱이 보이는 동안 5분마다 (새 편지는 푸시로도 알린다)
 	// 익명편지가 잠겨 있는 동안(Phase 44)은 묻지 않는다 — 새 편지가 올 수 없다
-	$effect(() => whileVisible(() => lettersState() === 'open' && void refreshUnread(), 300_000));
+	$effect(() => whileVisible(() => !guest && lettersState() === 'open' && void refreshUnread(), 300_000));
 	// 처음 한 번 — 편지가 열려 있으면 바로, 잠겨 있으면 열리는 순간에 (앱을 켤 때 이미 열렸는지 한 번 본다: checkGate)
 	$effect(() => {
-		if (!S.settings) return;
+		if (guest || !S.settings) return;
 		untrack(checkGate);
 	});
 	$effect(() => {
-		if (lettersState() === 'open') untrack(() => void refreshUnread());
+		if (!guest && lettersState() === 'open') untrack(() => void refreshUnread());
 	});
 
 	// ── 대화 목록 · 앱 안 알림 (Phase 35) ──
 	// 대화 목록(INBOX)은 앱이 떠 있는 동안 계속 켜 둔다 — 홈에 돌아오면 바로 그려지고, 다른 화면을 보는 중에 새 메시지가 오면
 	// 위에서 알림 띠가 내려온다 (알림 권한이 없어도). 그 대화를 보고 있으면 띄우지 않는다 (notifyInApp 이 주소로 거른다).
 	$effect(() => {
+		if (guest) return;
 		INBOX.onNew = (r) =>
 			notifyInApp(
 				{
@@ -175,6 +178,7 @@
 <!-- 당겨서 새로고침 (Phase 37) — 탭 첫 화면 맨 위에서. 상대를 찾는 동안은 끈다 — 앱을 다시 불러오면 찾기가 말없이 끊긴다 (UX P3) -->
 {#if showTabs && !seeker.seeking}<PullRefresh />{/if}
 
+{#if !guest}
 <!-- 새로 딴 업적 축하 (Phase 31) — 탭 첫 화면에서만 뜬다 -->
 <AchievementCelebrate />
 
@@ -186,6 +190,7 @@
 
 <!-- CNSA 뱃지 안내 (Phase 84 · 89) — 프로필 안내의 끝에 이어서 한 번 (업적 화면 · 설정에서 다시 보기) -->
 <CnsaBadgeTour />
+{/if}
 
 {#if showTabs}
 	<!-- 탭바에 가려지지 않게 같은 높이만큼 비워 둔다 -->

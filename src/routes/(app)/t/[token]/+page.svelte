@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
 	 * 친구 트리 (Phase 113) — 링크(/t/토큰)로 들어온다. 장식과 익명 이름만 보이고 편지 내용은 주인만 크리스마스에 본다.
+	 * 설치 · 로그인 전인 손님(인스타 링크)도 트리는 본다 — 이름 없이 장식만, 편지 달기는 앱으로 안내 (Phase 123).
 	 * "편지 달기" → 장식 고르기(기본 무료 · 고급 20쿠키) → 300자 → 달기. 한 트리에 하루 3통. 내 트리면 /tree 로.
 	 */
 	import { goto } from '$app/navigation';
@@ -10,10 +11,11 @@
 	import XmasTree from '$lib/ui/XmasTree.svelte';
 	import Ornament from '$lib/ui/Ornament.svelte';
 	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
-	import { S, errMsg, toast } from '$lib/state.svelte';
+	import { S, UI, errMsg, toast } from '$lib/state.svelte';
 	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
 
 	const token = $derived(page.params.token ?? '');
+	const guest = $derived(!UI.standalone || !S.session);
 	let data = $state<TreeView | null>(null);
 	let failed = $state(false);
 	let writing = $state(false);
@@ -24,7 +26,7 @@
 	async function load() {
 		try {
 			const d = await viewTree(token);
-			if (d.status === 'ok' && d.own) return void goto('/letters', { replaceState: true });
+			if (d.status === 'ok' && d.own && !guest) return void goto('/letters', { replaceState: true });
 			data = d;
 		} catch {
 			failed = true;
@@ -36,6 +38,12 @@
 
 	const price = $derived(ORNAMENTS.find((o) => o.code === orn)?.price ?? 0);
 	const left = $derived(DAILY_MAX - (data?.today ?? 0));
+
+	/** 손님 — 브라우저면 설치 안내로, 앱인데 로그인 전이면 로그인하고 이 트리로 돌아온다 */
+	function join() {
+		if (UI.standalone) UI.afterLogin = page.url.pathname;
+		void goto(UI.standalone ? '/login' : '/install');
+	}
 
 	async function send() {
 		if (busy) return;
@@ -59,8 +67,8 @@
 </script>
 
 <div class="topbar">
-	<BackButton href="/trees" history />
-	<span class="title">친구 트리</span>
+	{#if guest}<span class="wordmark">Landy</span>{:else}<BackButton href="/trees" history />
+	<span class="title">친구 트리</span>{/if}
 </div>
 
 <div class="page xt">
@@ -76,11 +84,14 @@
 	{:else}
 		<div class="xm-head">
 			<p class="xm-kicker">MERRY CHRISTMAS</p>
-			<h1>{data.owner}님의 트리</h1>
+			<h1>{data.owner ? `${data.owner}님의` : '친구의'} 트리</h1>
 			<p class="muted"><span class="xm-dday num">{dDayText(data.open_at, S.now)}</span>편지 <b class="num">{data.notes?.length ?? 0}</b>통 · 크리스마스에 열려요</p>
 		</div>
 		<XmasTree skin={data.skin ?? 'pine'} notes={data.notes ?? []} />
-		{#if left > 0}
+		{#if guest}
+			<button class="btn xm-red" onclick={join}>나도 편지 달기</button>
+			<p class="muted center-s">편지는 랜디 앱에서 로그인하고 달 수 있어요</p>
+		{:else if left > 0}
 			<button class="btn xm-red" onclick={() => (writing = true)}>편지 달기</button>
 			<p class="muted center-s">익명으로 달려요 · 오늘 이 트리에 {left}통 더 달 수 있어요</p>
 		{:else}

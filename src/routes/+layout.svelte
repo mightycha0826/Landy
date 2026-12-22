@@ -43,6 +43,8 @@
 	}
 
 	const isPublic = $derived(page.url.pathname.startsWith('/legal/') || page.url.pathname === '/welcome');
+	/** 트리 링크 (Phase 123) — 인스타 · 카카오톡에서 설치 · 로그인 없이 바로 보인다 */
+	const isTree = $derived(page.url.pathname.startsWith('/t/'));
 	const isPreview = $derived(import.meta.env.DEV && page.url.pathname.startsWith('/dev/'));
 	const isAdmin = $derived(page.url.pathname === '/admin' || page.url.pathname.startsWith('/admin/'));
 
@@ -172,6 +174,8 @@
 		if (isPublic) return;
 		if (path.startsWith('/admin')) return; // 운영자 대시보드는 자체 가드를 쓴다
 		if (import.meta.env.DEV && path.startsWith('/dev')) return; // 개발용 미리보기는 로그인 불필요
+
+		if (isTree && (!UI.standalone || !S.session)) return;
 
 		// 1) 브라우저에서 열면 설치 안내만 보여준다
 		if (!UI.standalone) {

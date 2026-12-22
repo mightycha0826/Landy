@@ -113,9 +113,9 @@
 				{#if !small}<span class="who">{n.alias}</span>{/if}
 			</button>
 		{:else}
-			<span class="orn" style:left="{(x / 300) * 100}%" style:top="{(y / 380) * 100}%" role="img" aria-label="{n.alias}의 장식">
+			<span class="orn" style:left="{(x / 300) * 100}%" style:top="{(y / 380) * 100}%" role="img" aria-label={n.alias ? `${n.alias}의 장식` : '장식'}>
 				<Ornament code={n.ornament} size={small ? 18 : 34} />
-				{#if !small}<span class="who">{n.alias}</span>{/if}
+				{#if !small && n.alias}<span class="who">{n.alias}</span>{/if}
 			</span>
 		{/if}
 	{/each}

@@ -8621,11 +8621,16 @@ declare
   t private.trees%rowtype;
   v_day timestamptz := ((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
 begin
-  if me is null then raise exception 'unauthenticated'; end if;
   if not private.xmas_live(p_preview) then return jsonb_build_object('status', 'closed'); end if;
   select * into t from private.trees where token = p_token;
   if not found then return jsonb_build_object('status', 'not_found'); end if;
   select * into s from public.app_settings where id;
+  -- 로그인 안 한 손님 (Phase 123 — 인스타 링크) — 트리 그림만. 주인 이름 · 보낸 사람의 익명 이름은 주지 않는다
+  if me is null then
+    return jsonb_build_object('status', 'ok', 'own', false, 'skin', t.skin, 'open_at', s.xmas_open_at, 'server_now', now(),
+      'notes', coalesce((select jsonb_agg(jsonb_build_object('alias', '', 'ornament', n.ornament) order by n.id)
+                           from (select * from private.tree_notes where owner_id = t.owner_id and not hidden and not removed order by id limit 500) n), '[]'::jsonb));
+  end if;
   return jsonb_build_object('status', 'ok', 'own', t.owner_id = me, 'skin', t.skin,
     -- 주인은 실명 (Phase 121 — 실명으로 둘러보고 찾아오므로, 익명 닉네임과 잇지 않는다)
     'owner', coalesce((select n.name from private.person(t.owner_id) n), '친구'),
@@ -9100,3 +9105,12 @@ notify pgrst, 'reload schema';
 --  (my_missions · mission_claim 은 제자리에서 고쳤다)
 --  실DB 는 supabase/migrations/20261222120000_mission_reward_phase122.sql 을 실행한다 (Phase 111 다음에, 여러 번 실행해도 같다).
 -- ════════════════════════════════════════════════════════════════════
+
+-- ════════════════════════════════════════════════════════════════════
+-- Phase 123 — 트리 링크는 로그인 없이도 보인다 (인스타 · 카카오톡에서 바로)
+--  · 손님(anon)은 tree_view 만 부를 수 있고 트리 모양 · 장식 · 공개 시각만 받는다. 실명 · 익명 이름 · 편지 내용은 없다.
+--  · 편지 달기 · 둘러보기는 그대로 로그인한 학생만. (tree_view 는 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261223120000_tree_guest_view_phase123.sql 을 실행한다 (Phase 121 다음에, 여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+grant execute on function public.tree_view(uuid, boolean) to anon;
+notify pgrst, 'reload schema';
