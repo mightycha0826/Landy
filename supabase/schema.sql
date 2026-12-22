@@ -8423,7 +8423,7 @@ begin
   select coalesce(array_agg(l.reason || '|' || l.ref), '{}') into claimed
     from private.cookie_ledger l
    where l.user_id = me and (l.ref like v_day::text || '%' or l.reason = 'signup');
-  select jsonb_agg(jsonb_build_object('code', d.code, 'title', d.title, 'desc', d.descr, 'target', d.target, 'reward', 10,
+  select jsonb_agg(jsonb_build_object('code', d.code, 'title', d.title, 'desc', d.descr, 'target', d.target, 'reward', 100,
            'progress', least(d.target, private.mission_count(me, d.code, v_since)),
            'claimed', ('mission|' || v_day || ':' || d.code) = any (claimed)) order by m.ord)
     into v_list
@@ -8479,7 +8479,7 @@ begin
     v_reason := 'signup'; v_ref := ''; v_reward := 50;
     done := p.created_at >= s.xmas_from;
   elsif p_code in (select private.missions_of(v_day)) then
-    v_ref := v_day || ':' || p_code; v_reward := 10;
+    v_ref := v_day || ':' || p_code; v_reward := 100;
     done := private.mission_count(me, p_code, v_since) >= (select d.target from private.mission_defs() d where d.code = p_code);
   else
     return jsonb_build_object('status', 'bad_code');
@@ -9093,3 +9093,10 @@ $fn$;
 revoke all on function public.tree_browse(text, int, boolean) from public, anon;
 grant execute on function public.tree_browse(text, int, boolean) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+-- Phase 122 — 오늘의 미션 보상: 하나에 10쿠키 → 100쿠키
+--  · 미션 하나 100 (셋 다 하면 보너스 +20 · 크리스마스 접속 +100 · 가입 선물 +50 은 그대로)
+--  (my_missions · mission_claim 은 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261222120000_mission_reward_phase122.sql 을 실행한다 (Phase 111 다음에, 여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════

@@ -4139,7 +4139,7 @@ console.log('\n[Phase 110] 오늘의 크리스마스 미션');
 
 	const m0 = await mine();
 	const codes = m0.missions.map((x) => x.code);
-	check('★ 이벤트 중: 오늘의 미션 3개 (서로 다름) · 진행 0', m0.active && codes.length === 3 && new Set(codes).size === 3 && m0.missions.every((x) => x.progress === 0 && !x.claimed && x.reward === 10), JSON.stringify(m0.missions));
+	check('★ 이벤트 중: 오늘의 미션 3개 (서로 다름) · 진행 0', m0.active && codes.length === 3 && new Set(codes).size === 3 && m0.missions.every((x) => x.progress === 0 && !x.claimed && x.reward === 100), JSON.stringify(m0.missions));
 	check('★ 오늘의 미션은 모두에게 같다', JSON.stringify((await rpcAs(v, 'my_missions')).missions.map((x) => x.code)) === JSON.stringify(codes));
 	const week = new Set();
 	for (let i = 0; i < 7; i++) week.add((await db.query(`select array_agg(m) a from private.missions_of(current_date + $1::int) m`, [i])).rows[0].a.join());
@@ -4178,7 +4178,7 @@ console.log('\n[Phase 110] 오늘의 크리스마스 미션');
 	check('★ 셋 다 → 보너스 20', (await claim('all')).reward === 20 && (await claim('all')).status === 'already');
 	check('크리스마스 접속 100 · 가입 선물 50', (await claim('attend')).reward === 100 && (await claim('signup')).reward === 50 && (await claim('signup')).status === 'already');
 	const m2 = await mine();
-	check('★ 받은 것은 받음으로 · 잔액 30+20+100+50 = 200', m2.cookies === 200 && m2.missions.every((x) => x.claimed) && m2.bonus.claimed && m2.attend.claimed && m2.signup.claimed, JSON.stringify(m2));
+	check('★ 받은 것은 받음으로 · 잔액 300+20+100+50 = 470', m2.cookies === 470 && m2.missions.every((x) => x.claimed) && m2.bonus.claimed && m2.attend.claimed && m2.signup.claimed, JSON.stringify(m2));
 	const other = (await db.query(`select code from private.mission_defs() where code <> all ($1)`, [codes])).rows[0].code;
 	check('오늘 미션이 아닌 것 · 없는 코드는 bad_code', (await claim(other)).status === 'bad_code' && (await claim('nope')).status === 'bad_code');
 
@@ -4520,12 +4520,26 @@ console.log('\n[Phase 121] 친구 트리 둘러보기 (실명)');
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 122] 오늘의 미션 보상 100쿠키');
+{
+	await db.exec(readFileSync(here + 'migrations/20261222120000_mission_reward_phase122.sql', 'utf8')); // 앞 검사(Phase 111)가 옛 mission_claim 으로 되돌렸다
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	await setWindow(at(-24), at(48), at(24 * 7));
+	const u = await person('m', 'f');
+	const m = await rpcAs(u, 'my_missions');
+	check('★ 미션 하나에 100 · 보너스 20 그대로', m.missions.length === 3 && m.missions.every((x) => x.reward === 100) && m.bonus.reward === 20, JSON.stringify(m.missions));
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql', '20261222120000_mission_reward_phase122.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

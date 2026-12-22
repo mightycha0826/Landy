@@ -36,7 +36,7 @@ async function open({ staff, maint, path = '/' }) {
 		if (rpc === 'my_account') return json({ has_password: true, name: '김운영', grade: 1, name_source: 'roster', dev_access: staff });
 		// 크리스마스 미리 보기 (Phase 119) — 개발자 서버 앱은 p_preview 로 묻는다
 		if (rpc === 'my_missions') { missionArgs = req.postDataJSON(); return json(missionArgs?.p_preview && staff
-			? { active: true, preview: true, cookies: 0, missions: [{ code: 'chat', title: '산타처럼 새 친구 만나기', desc: '새 대화를 1번 시작해요', target: 1, reward: 10, progress: 0, claimed: false }], bonus: { reward: 20, claimed: false }, attend: null, signup: null }
+			? { active: true, preview: true, cookies: 0, missions: [{ code: 'chat', title: '산타처럼 새 친구 만나기', desc: '새 대화를 1번 시작해요', target: 1, reward: 100, progress: 0, claimed: false }], bonus: { reward: 20, claimed: false }, attend: null, signup: null }
 			: { active: false, cookies: 0 }); }
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
 		if (rpc === 'my_notices') return json({ notices: [], last_seen: 0, personal: [] });
