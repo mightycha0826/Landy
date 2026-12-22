@@ -45,7 +45,8 @@ export const ORNAMENTS: { code: string; label: string; price: number }[] = [
 export const NOTE_MAX = 300;
 export const DAILY_MAX = 3;
 
-const pv = DEV_SERVER ? { p_preview: true } : {};
+/** 개발자 서버면 미리 보기로 부른다 — 트리 · 미션 · 상점이 같이 쓴다 (Phase 119) */
+export const pv: { p_preview?: true } = DEV_SERVER ? { p_preview: true } : {};
 export const fetchMyTree = () => rpc<MyTree>('tree_mine', pv);
 export const saveTree = (skin: Skin) => rpc<{ status: 'ok' | 'bad_skin' | 'closed'; token?: string }>('tree_save', { p_skin: skin, ...pv });
 export const viewTree = (token: string) => rpc<TreeView>('tree_view', { p_token: token, ...pv });
@@ -70,8 +71,13 @@ export const browseTrees = (q: string, offset: number) =>
 	rpc<{ status: 'ok' | 'closed'; trees?: TreeCard[] }>('tree_browse', { p_q: q, p_offset: offset, ...pv });
 
 export const treeLink = (origin: string, token: string) => `${origin}/t/${token}`;
-/** 붙여 넣은 링크 · 글에서 트리 토큰을 찾는다 */
-export const tokenIn = (text: string) => text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0].toLowerCase() ?? null;
+/** 둘러보기 카드에 그릴 장식 — 편지 수만큼 (내용 · 이름 없이, 한 쪽 12개까지) */
+export const previewNotes = (count: number): Note[] => Array.from({ length: Math.min(count, 12) }, (_, i) => ({ alias: '', ornament: ORNAMENTS[i % ORNAMENTS.length].code }));
+
+/** 쿠키가 바뀐 대답을 받으면 프로필의 쿠키 수도 같이 (미션 받기 · 상점 · 유료 장식) — 다시 묻지 않는다 */
+export function syncCookies(n: number | null | undefined) {
+	if (n != null && S.profile) S.profile.cookies = n;
+}
 
 export function addError(s: AddStatus) {
 	return (
@@ -94,3 +100,8 @@ export function dDay(openAt: string, now: number) {
 	const day = (t: number) => Math.floor((t + 9 * 3600_000) / 86_400_000);
 	return Math.max(0, day(new Date(openAt).getTime()) - day(now));
 }
+/** "D-3" · 당일은 "D-DAY" — 내 트리 · 친구 트리 · 배너가 같은 글 */
+export const dDayText = (openAt: string | null | undefined, now: number) => {
+	const d = openAt ? dDay(openAt, now) : 0;
+	return d === 0 ? 'D-DAY' : `D-${d}`;
+};

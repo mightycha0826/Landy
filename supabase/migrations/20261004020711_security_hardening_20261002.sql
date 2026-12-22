@@ -41,6 +41,7 @@ begin
      and not case q.kind
        when 'message' then exists (select 1 from public.messages m where m.id = q.ref_id)
        when 'dm'      then exists (select 1 from private.dm_msgs d where d.id = q.ref_id and d.status = 'visible')
+       when 'tree'    then exists (select 1 from private.tree_notes n where n.id = q.ref_id and not n.removed)
        else false end;   -- 옛 공개 편지 · 댓글 (Phase 85 에서 걷어냄)
 
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'kind', q.kind, 'text', x.body, 'context', x.ctx)
@@ -64,6 +65,9 @@ begin
                        where e2.thread_id = d.thread_id and e2.id < d.id and e2.status = 'visible'
                        order by e2.id desc limit 4) e)
         from private.dm_msgs d where q.kind = 'dm' and d.id = q.ref_id
+      union all
+      -- 트리 편지 (Phase 120) — 앞뒤 대화가 없다
+      select n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
     ) x
    where q.status = 'working' and q.claimed_at = now();
   return v_out;

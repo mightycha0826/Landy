@@ -1684,6 +1684,35 @@ html[data-wp] body {
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 8px 18px -10px rgb(19 90 53 / 0.7);
 }
 
+/* 크리스마스 화면 머리말 — "MERRY CHRISTMAS" 같은 작은 글 · D-day 알약 (트리 · 둘러보기 · 상점 · 미션) */
+.xm-kicker {
+	margin: 0;
+	color: var(--xm-red);
+	font-size: 12px;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+}
+.xm-dday {
+	margin-right: 6px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--xm-red);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 800;
+}
+.xm-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.xm-head h1 {
+	margin: 0;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: -0.03em;
+}
+
 /* 익명편지 탭의 작은 전환 단추 (Phase 121) — 트리 ↔ 편지함 */
 .xm-switch {
 	display: inline-flex;
@@ -1697,8 +1726,6 @@ html[data-wp] body {
 	color: var(--xm-green);
 	font-size: 13px;
 	font-weight: 700;
-}
-.xm-switch {
 	position: relative;
 }
 /* 보이는 알약은 32 — 누름 영역은 44 (UX G1) */

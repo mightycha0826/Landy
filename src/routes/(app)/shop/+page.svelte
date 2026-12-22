@@ -7,13 +7,12 @@
 	import Avatar from '$lib/ui/Avatar.svelte';
 	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { rpc } from '$lib/rpc';
-	import { DEV_SERVER } from '$lib/devServer';
+	import { pv, syncCookies } from '$lib/tree';
 	import { S, errMsg, toast } from '$lib/state.svelte';
 
 	type Item = { code: string; kind: 'wallpaper' | 'frame' | 'title'; title: string; price: number; on_sale: boolean; owned: boolean; equipped: boolean };
 	type Shop = { open: boolean; cookies: number; items: Item[] };
 	type Buy = { status: 'ok' | 'owned' | 'not_enough_cookies' | 'sold_out' | 'not_found' | 'closed' | 'not_eligible'; cookies?: number };
-	const pv = DEV_SERVER ? { p_preview: true } : {};
 
 	let shop = $state<Shop | null>(null);
 	let failed = $state(false);
@@ -40,6 +39,7 @@
 		try {
 			const r = await rpc<Buy>('shop_buy', { p_code: it.code, ...pv });
 			if (r.cookies != null) shop.cookies = r.cookies;
+			syncCookies(r.cookies);
 			if (r.status === 'ok') {
 				it.owned = true;
 				wear(it, true);
@@ -100,7 +100,7 @@
 		<p class="muted center">크리스마스 이벤트가 시작되면 열려요</p>
 	{:else}
 		<div class="hero">
-			<p class="kicker">CHRISTMAS SHOP</p>
+			<p class="xm-kicker">CHRISTMAS SHOP</p>
 			<p class="bal"><CookieAmount n={shop.cookies} size={30} /></p>
 			<p class="hs">크리스마스 한정 · 1월 1일까지 팔아요. 산 것은 그 뒤에도 계속 써요</p>
 		</div>
@@ -162,12 +162,8 @@
 			radial-gradient(circle, rgb(255 255 255 / 0.3) 0.8px, transparent 1.3px) 17px 12px / 34px 34px,
 			linear-gradient(135deg, var(--xm-night), #22346b);
 	}
-	.kicker {
-		margin: 0;
-		color: var(--xm-gold);
-		font-size: 12px;
-		font-weight: 800;
-		letter-spacing: 0.14em;
+	.hero .xm-kicker {
+		color: var(--xm-gold); /* 밤하늘 위라 금빛 */
 	}
 	.bal {
 		margin: 0;

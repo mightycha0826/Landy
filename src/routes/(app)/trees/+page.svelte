@@ -5,7 +5,7 @@
 	 */
 	import BackButton from '$lib/ui/BackButton.svelte';
 	import XmasTree from '$lib/ui/XmasTree.svelte';
-	import { browseTrees, type TreeCard } from '$lib/tree';
+	import { browseTrees, previewNotes, type TreeCard } from '$lib/tree';
 	import { errMsg, toast } from '$lib/state.svelte';
 
 	let list = $state<TreeCard[] | null>(null);
@@ -14,6 +14,7 @@
 	let busy = $state(false);
 	let q = $state('');
 	let asked = $state('');
+	const PAGE = 20; // 서버(tree_browse)가 한 번에 주는 수
 
 	async function load(reset: boolean) {
 		if (busy) return;
@@ -24,7 +25,7 @@
 			if (r.status === 'closed') closed = true;
 			const got = r.trees ?? [];
 			list = reset ? got : [...(list ?? []), ...got];
-			more = got.length === 20;
+			more = got.length === PAGE;
 		} catch (e) {
 			toast(errMsg(e));
 			list ??= [];
@@ -43,9 +44,11 @@
 </div>
 
 <div class="page trees">
-	<p class="kicker">MERRY CHRISTMAS</p>
-	<h1>누구의 트리를 꾸며 줄까요?</h1>
-	<p class="muted">편지는 익명으로 달려요. 트리 주인은 크리스마스에 읽어요</p>
+	<div class="xm-head">
+		<p class="xm-kicker">MERRY CHRISTMAS</p>
+		<h1>누구의 트리를 꾸며 줄까요?</h1>
+		<p class="muted">편지는 익명으로 달려요. 트리 주인은 크리스마스에 읽어요</p>
+	</div>
 	<form class="find" onsubmit={(e) => (e.preventDefault(), load(true))}>
 		<input class="field" type="search" bind:value={q} placeholder="이름으로 찾기" aria-label="이름으로 찾기" enterkeyhint="search" />
 	</form>
@@ -63,7 +66,7 @@
 			{#each list as t (t.token)}
 				<li>
 					<a class="card" href="/t/{t.token}" aria-label="{t.name}의 트리, 편지 {t.count}통">
-						<XmasTree skin={t.skin} notes={Array.from({ length: Math.min(t.count, 12) }, (_, i) => ({ alias: '', ornament: ['ball', 'bell', 'candy', 'sock', 'glass', 'star', 'gift'][i % 7] }))} small />
+						<XmasTree skin={t.skin} notes={previewNotes(t.count)} small />
 						<span class="name">{t.name}</span>
 						<span class="sub num">{t.grade ? `${t.grade}학년 · ` : ''}편지 {t.count}통</span>
 					</a>
@@ -81,19 +84,6 @@
 		gap: 10px;
 		padding-top: 12px;
 		padding-bottom: 32px;
-	}
-	.kicker {
-		margin: 0;
-		color: var(--xm-red);
-		font-size: 12px;
-		font-weight: 800;
-		letter-spacing: 0.14em;
-	}
-	h1 {
-		margin: 0;
-		font-size: 22px;
-		font-weight: 700;
-		letter-spacing: -0.03em;
 	}
 	.muted {
 		margin: 0;

@@ -9,7 +9,7 @@
 	import ReportPicker from '$lib/ui/ReportPicker.svelte';
 	import type { ReportReason } from '$lib/chat/types';
 	import { S, errMsg, toast } from '$lib/state.svelte';
-	import { SKINS, dDay, fetchMyTree, hideNote, reportNote, saveTree, treeLink, type MyTree, type Note, type Skin } from '$lib/tree';
+	import { SKINS, dDayText, fetchMyTree, hideNote, reportNote, saveTree, treeLink, type MyTree, type Note, type Skin } from '$lib/tree';
 
 	let data = $state<MyTree | null>(null);
 	let failed = $state(false);
@@ -31,7 +31,6 @@
 	});
 
 	const tree = $derived(data?.tree ?? null);
-	const days = $derived(data?.open_at ? dDay(data.open_at, S.now) : 0);
 
 	async function save() {
 		if (busy) return;
@@ -127,16 +126,16 @@
 	{:else if !data.active}
 		<p class="muted center">크리스마스 이벤트 기간이 아니에요</p>
 	{:else if !tree}
-		<h1>내 트리 만들기</h1>
+		<h1 class="mk">내 트리 만들기</h1>
 		<p class="muted">친구들이 내 트리에 익명 편지를 달아 줘요. 편지는 크리스마스에 열려요.</p>
 		{@render skins()}
 		<button class="btn xm-red" onclick={save} disabled={busy} aria-busy={busy}>{busy ? '만드는 중' : '이 모양으로 만들기'}</button>
 	{:else}
-		<div class="head">
-			<p class="kicker">MERRY CHRISTMAS</p>
+		<div class="xm-head">
+			<p class="xm-kicker">MERRY CHRISTMAS</p>
 			<h1>편지 <span class="num">{tree.notes.length}</span>통이 도착했어요</h1>
 			<p class="muted">
-				{#if data.opened}장식을 눌러 편지를 읽어 보세요{:else}<span class="dday num">{days === 0 ? 'D-DAY' : `D-${days}`}</span> 크리스마스에 열려요{/if}
+				{#if data.opened}장식을 눌러 편지를 읽어 보세요{:else}<span class="xm-dday num">{dDayText(data.open_at, S.now)}</span>크리스마스에 열려요{/if}
 			</p>
 		</div>
 		<XmasTree skin={tree.skin} notes={tree.notes} onpick={open} />
@@ -201,7 +200,7 @@
 		height: 420px;
 		border-radius: 24px;
 	}
-	h1 {
+	.mk {
 		margin: 0;
 		font-size: 22px;
 		font-weight: 700;
@@ -211,27 +210,6 @@
 		margin: 0;
 		font-size: 20px;
 		font-weight: 650;
-	}
-	.head {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.kicker {
-		margin: 0;
-		color: var(--xm-red);
-		font-size: 12px;
-		font-weight: 800;
-		letter-spacing: 0.14em;
-	}
-	.dday {
-		margin-right: 4px;
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--xm-red);
-		color: #fff;
-		font-size: 12px;
-		font-weight: 800;
 	}
 	.duo {
 		display: grid;

@@ -88,6 +88,9 @@ try {
 		check('받기 → 받음 · 쿠키 50', (await page.locator('.got').count()) === 2 && (await page.locator('[aria-label="쿠키 50개"]').count()) >= 1);
 		check('받기 뒤 다시 묻지 않는다', calls.filter((c) => c === 'my_missions').length === before);
 		check('받았다는 알림', (await page.getByText('쿠키를 10개 받았어요').count()) >= 1);
+		await page.goBack(); await page.waitForTimeout(400);
+		await page.getByRole('link', { name: '프로필' }).click();
+		check('★ 받은 쿠키가 프로필 수에도 (다시 묻지 않고)', await page.locator('.ck-box [aria-label="쿠키 50개"]').waitFor({ timeout: 4000 }).then(() => true, () => false) && calls.filter((c) => c === 'my_missions').length === before);
 		await ctx.close();
 	}
 	console.log('[미션] 기간 밖');

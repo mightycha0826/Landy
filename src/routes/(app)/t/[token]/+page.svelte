@@ -11,7 +11,7 @@
 	import Ornament from '$lib/ui/Ornament.svelte';
 	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { S, errMsg, toast } from '$lib/state.svelte';
-	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addNote, dDay, viewTree, type TreeView } from '$lib/tree';
+	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
 
 	const token = $derived(page.params.token ?? '');
 	let data = $state<TreeView | null>(null);
@@ -36,7 +36,6 @@
 
 	const price = $derived(ORNAMENTS.find((o) => o.code === orn)?.price ?? 0);
 	const left = $derived(DAILY_MAX - (data?.today ?? 0));
-	const days = $derived(data?.open_at ? dDay(data.open_at, S.now) : 0);
 
 	async function send() {
 		if (busy) return;
@@ -44,6 +43,7 @@
 		busy = true;
 		try {
 			const r = await addNote(token, orn, body);
+			syncCookies(r.cookies);
 			if (r.status === 'ok') {
 				writing = false;
 				body = '';
@@ -74,10 +74,10 @@
 	{:else if data.status === 'closed'}
 		<p class="muted center">크리스마스 이벤트 기간이 아니에요</p>
 	{:else}
-		<div class="head">
-			<p class="kicker">MERRY CHRISTMAS</p>
+		<div class="xm-head">
+			<p class="xm-kicker">MERRY CHRISTMAS</p>
 			<h1>{data.owner}님의 트리</h1>
-			<p class="muted">{#if days > 0}<span class="dday num">D-{days}</span>{/if}편지 <b class="num">{data.notes?.length ?? 0}</b>통 · 크리스마스에 열려요</p>
+			<p class="muted"><span class="xm-dday num">{dDayText(data.open_at, S.now)}</span>편지 <b class="num">{data.notes?.length ?? 0}</b>통 · 크리스마스에 열려요</p>
 		</div>
 		<XmasTree skin={data.skin ?? 'pine'} notes={data.notes ?? []} />
 		{#if left > 0}
@@ -128,42 +128,15 @@
 		height: 420px;
 		border-radius: 24px;
 	}
-	h1 {
-		margin: 0;
-		font-size: 22px;
-		font-weight: 700;
-		letter-spacing: -0.03em;
-	}
 	h2 {
 		margin: 0;
 		font-size: 18px;
 		font-weight: 650;
 	}
-	.kicker {
-		margin: 0;
-		color: var(--xm-red);
-		font-size: 12px;
-		font-weight: 800;
-		letter-spacing: 0.14em;
-	}
-	.dday {
-		margin-right: 6px;
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--xm-red);
-		color: #fff;
-		font-size: 12px;
-		font-weight: 800;
-	}
 	.have {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-	}
-	.head {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
 	}
 	.muted {
 		margin: 0;

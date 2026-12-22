@@ -1,22 +1,19 @@
 <script lang="ts">
 	/**
-	 * 크리스마스 홈 배너 (Phase 110 · 114) — 채팅 홈 맨 위, 저절로 넘어가는 슬라이드: 오늘의 미션 · 내 트리 · 친구 트리 꾸미기 · 쿠키 상점.
+	 * 크리스마스 홈 배너 (Phase 110 · 121) — 채팅 홈 맨 위, 저절로 넘어가는 슬라이드: 오늘의 미션 · 내 트리 · 친구 트리 꾸미기 · 쿠키 상점.
 	 * 미션 슬라이드를 누르면 미션 창. 손으로 넘기면 잠시 멈춘다. 동작 줄이기면 저절로 넘기지 않는다.
-	 * (예전엔 프로필의 한 줄 — Phase 121 에서 홈으로)
 	 * 미션은 날마다 3개(한국 날짜), 하나 10쿠키 · 셋 다 하면 +20. 트리 공개 날 출석 +100, 기간에 가입하면 +50.
-	 * 프로필을 열 때 한 번만 묻고(my_missions), 받기는 그 대답으로 이 자리에서 고친다 — 다시 묻지 않는다.
-	 * 묻지 못했거나(DB 가 Phase 110 전 등) 기간이 아니면 줄 자체를 그리지 않는다.
+	 * 홈을 처음 열 때 한 번만 묻고(my_missions), 받기는 그 대답으로 이 자리에서 고친다 — 다시 묻지 않는다. 받은 쿠키는 프로필 수에도.
+	 * 기간이 아니면(설정의 xmas_* — 요청 없이 안다) 배너도 요청도 없다.
 	 * 개발자 서버에서는 미리 보기로 묻는다 (Phase 119) — 관리자 · 개발자는 시작 전에도 보이고 "미리 보기" 표시.
 	 */
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import CookieAmount from './CookieAmount.svelte';
 	import { onDestroy } from 'svelte';
 	import { reducedMotion } from '$lib/motion';
-	import { S } from '$lib/state.svelte';
-	import { dDay, xmasActive } from '$lib/tree';
+	import { S, errMsg, toast } from '$lib/state.svelte';
+	import { DAILY_MAX, dDayText, pv, syncCookies, xmasActive } from '$lib/tree';
 	import { rpc } from '$lib/rpc';
-	import { errMsg, toast } from '$lib/state.svelte';
-	import { DEV_SERVER } from '$lib/devServer';
 
 	type Mission = { code: string; title: string; desc: string; target: number; reward: number; progress: number; claimed: boolean };
 	type Reward = { reward: number; claimed: boolean };
@@ -32,7 +29,7 @@
 	$effect(() => {
 		if (asked || !xmasActive()) return;
 		asked = true;
-		rpc<Missions>('my_missions', DEV_SERVER ? { p_preview: true } : undefined)
+		rpc<Missions>('my_missions', pv)
 			.then((d) => (m = d))
 			.catch(() => {});
 	});
@@ -49,7 +46,7 @@
 		if (!m || busy) return;
 		busy = code;
 		try {
-			const r = await rpc<Claim>('mission_claim', DEV_SERVER ? { p_code: code, p_preview: true } : { p_code: code });
+			const r = await rpc<Claim>('mission_claim', { p_code: code, ...pv });
 			if (r.status === 'ok' || r.status === 'already') {
 				if (code === 'all' && m.bonus) m.bonus.claimed = true;
 				else if (code === 'attend' && m.attend) m.attend.claimed = true;
@@ -59,6 +56,7 @@
 					if (x) x.claimed = true;
 				}
 				if (r.cookies != null) m.cookies = r.cookies;
+				syncCookies(r.cookies);
 				if (r.status === 'ok') toast(`쿠키를 ${r.reward}개 받았어요`);
 			} else if (r.status === 'closed') {
 				m.active = false;
@@ -87,7 +85,6 @@
 		if (track) at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
 	};
 	const hold = () => (rest = Date.now() + 8000);
-	const days = $derived(S.settings?.xmas_open_at ? dDay(S.settings.xmas_open_at, S.now) : 0);
 </script>
 
 {#snippet take(code: string, r: Reward, can: boolean)}
@@ -112,7 +109,7 @@
 			<a class="slide s-tree" href="/letters">
 				<span class="txt">
 					<span class="k">내 트리</span>
-					<span class="h">크리스마스까지 <span class="num">{days === 0 ? 'D-DAY' : `D-${days}`}</span></span>
+					<span class="h">크리스마스까지 <span class="num">{dDayText(S.settings?.xmas_open_at, S.now)}</span></span>
 					<span class="s">친구들이 단 편지는 12월 25일에 열려요</span>
 				</span>
 				<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8l11 15h-6l10 13h-6l10 13H13l10-13h-6l10-13h-6z" fill="#3fae6b" /><path d="M13 49c8 3 30 3 38 0" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" /><rect x="28" y="49" width="8" height="8" rx="1.5" fill="#7a4a2a" /><circle cx="27" cy="30" r="2.4" fill="#ff6b7a" /><circle cx="38" cy="38" r="2.4" fill="#ffd24d" /><circle cx="30" cy="43" r="2.4" fill="#7fd8ff" /></svg>
@@ -121,7 +118,7 @@
 				<span class="txt">
 					<span class="k">친구 트리 꾸미기</span>
 					<span class="h">친구 트리에 편지 달기</span>
-					<span class="s">익명으로 달려요 · 한 트리에 하루 3통</span>
+					<span class="s">익명으로 달려요 · 한 트리에 하루 {DAILY_MAX}통</span>
 				</span>
 				<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="22" width="40" height="28" rx="4" fill="#fff" opacity="0.92" /><path d="M13 24l19 14 19-14" stroke="#c8243a" stroke-width="2.6" fill="none" stroke-linejoin="round" /><path d="M32 18c-3-6-10-6-8-1M32 18c3-6 10-6 8-1" stroke="#ffd24d" stroke-width="2.4" fill="none" stroke-linecap="round" /></svg>
 			</a>
@@ -143,7 +140,7 @@
 {#if open && m}
 	<Sheet onclose={() => (open = false)} label="오늘의 미션">
 		<div class="body">
-			<p class="kicker">TODAY'S MISSION</p>
+			<p class="xm-kicker">TODAY'S MISSION</p>
 			<h2>오늘의 크리스마스 미션</h2>
 			{#if m.preview}<p class="pv-note">이벤트 시작 전 미리 보기예요 (운영진에게만). 받은 쿠키는 진짜로 쌓여요.</p>{/if}
 			<p class="muted have">미션은 매일 자정에 바뀌어요 · 가진 쿠키 <CookieAmount n={m.cookies} size={15} /></p>
@@ -283,13 +280,6 @@
 	}
 	.s-mission .dot {
 		background: #ffd24d;
-	}
-	.kicker {
-		margin: 0;
-		color: var(--xm-red);
-		font-size: 12px;
-		font-weight: 800;
-		letter-spacing: 0.14em;
 	}
 	.have {
 		display: flex;
