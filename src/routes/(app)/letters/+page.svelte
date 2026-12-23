@@ -7,14 +7,16 @@
 	import TopbarMe from '$lib/ui/TopbarMe.svelte';
 	import MyTree from '$lib/xmas/MyTree.svelte';
 	import Mailbox from './Mailbox.svelte';
-	import { xmasActive } from '$lib/tree';
+	import { treeTab } from '$lib/tree';
+	import { tabSwitcher } from '$lib/tabBack.svelte';
 
-	const treeMode = $derived(xmasActive() && !page.url.searchParams.has('mail') && !page.url.searchParams.has('take'));
+	const switchTab = tabSwitcher();
+	const treeMode = $derived(treeTab(page.url));
 </script>
 
 {#if treeMode}
 	<div class="topbar root">
-		<a class="xm-switch" href="/letters?mail=1">
+		<a class="xm-switch" href="/letters?mail=1" onclick={(e) => switchTab(e, '/letters?mail=1')}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h14A1.5 1.5 0 0 1 20.5 7v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17zM4 6.5l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /></svg>
 			익명편지 쓰러가기
 		</a>

@@ -3,6 +3,7 @@ import { onAccountChange } from './accountScope';
 import { BADGE_TOUR } from './badgeTour.svelte';
 import { lettersState } from './letters/gate.svelte';
 import { S } from './state.svelte';
+import { treeTab } from './tree';
 
 /**
  * 사용법 안내 (튜토리얼, Phase 44 · 89) — 탭마다 그 화면에 처음 왔을 때 한 단계씩 (lib/ui/Tour.svelte):
@@ -63,11 +64,11 @@ const autoTourAllowed = () =>
 
 /**
  * 지금 화면에서 떠야 하는 안내 (없으면 null) — 그 탭에서, 시작하기(온보딩)를 마친 뒤, 이 기기에서 처음(또는 다시 보기).
- * 편지 안내는 편지가 열려 있을 때만 — 잠겨 있으면 비출 자리가 없다
+ * 편지 안내는 편지가 열려 있을 때만 — 잠겨 있거나 크리스마스 트리가 떠 있으면(편지함으로 들어가면 그때) 비출 자리가 없다
  */
 export function tourDue(): TourId | null {
 	const path = page.url.pathname;
-	const id: TourId | null = path === '/' ? 'home' : path === '/me' ? 'me' : path === '/letters' && lettersState() === 'open' ? 'letters' : null;
+	const id: TourId | null = path === '/' ? 'home' : path === '/me' ? 'me' : path === '/letters' && lettersState() === 'open' && !treeTab(page.url) ? 'letters' : null;
 	const ready = !!S.profile?.onboarded && S.me !== null && !TOUR.hold;
 	return id && ready && !tourSeen(id) && (TOUR.replay || autoTourAllowed()) ? id : null;
 }

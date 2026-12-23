@@ -65,6 +65,12 @@ export function xmasActive() {
 	return S.now >= Date.parse(s.xmas_from) && S.now < Date.parse(s.xmas_until);
 }
 
+/** 익명편지 탭(/letters)이 편지함 대신 내 트리인가 — ?mail · 알림에서 온 편지(?take)는 편지함 */
+export const treeTab = (url: URL) => xmasActive() && !url.searchParams.has('mail') && !url.searchParams.has('take');
+
+/** 편지함 주소 — 이벤트 중에는 /letters 가 트리라서 (알림에서 온 편지 꺼내기 · 보낸 뒤 · 버린 뒤) */
+export const mailbox = () => (xmasActive() ? '/letters?mail=1' : '/letters');
+
 /** 친구 트리 둘러보기 (Phase 121) — 실명 · 이름순 20명씩 */
 export type TreeCard = { token: string; name: string; grade: number | null; skin: Skin; count: number };
 export const browseTrees = (q: string, offset: number) =>

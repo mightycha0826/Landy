@@ -14,7 +14,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import TopbarMe from '$lib/ui/TopbarMe.svelte';
-	import { xmasActive } from '$lib/tree';
+	import { mailbox, xmasActive } from '$lib/tree';
+	import { tabSwitcher } from '$lib/tabBack.svelte';
 	import Postbox from '$lib/letters/Postbox.svelte';
 	import { otherLabel, stampDate } from '$lib/letters/api';
 	import { ANNOUNCED, BOX, KNOCK, PAGE, POSTED, pollMailbox, reloadMailbox } from '$lib/letters/mailbox.svelte';
@@ -93,6 +94,7 @@
 		gone = true;
 		TOUR.hold = false;
 	});
+	const switchTab = tabSwitcher();
 	let taking: string | null = null; // 지금 꺼내는 중인 것 — 탭의 뒤로가기 기록(guard)이 쌓이며 주소가 다시 읽혀도 한 번만
 	$effect(() => {
 		const take = page.url.searchParams.get('take');
@@ -107,7 +109,7 @@
 				if (gone) return;
 				// 기록을 바꿔 끼우는 진짜 이동으로 지운다 — 얕은 replaceState 는 page.url 을 그대로 둬서 뒤로 오면 다시 꺼냈다.
 				// 기록 상태(page.state — 탭의 뒤로가기 guard)는 그대로 넘긴다. 비우면 tabBack 이 뒤로가기로 알고 홈으로 간다
-				await goto('/letters', { replaceState: true, noScroll: true, keepFocus: true, state: page.state });
+				await goto(mailbox(), { replaceState: true, noScroll: true, keepFocus: true, state: page.state });
 				await tick(); // 새 편지가 떨어지기 시작했는지(dropAt) 본 뒤에
 				if (gone) return;
 				const wait = Math.max(450, dropAt + 1250 - performance.now());
@@ -134,7 +136,7 @@
 </script>
 
 <div class="topbar root">
-	{#if xmasActive()}<a class="xm-switch" href="/letters" aria-label="내 크리스마스 트리로">내 트리</a>{/if}
+	{#if xmasActive()}<a class="xm-switch" href="/letters" onclick={(e) => switchTab(e, '/letters')} aria-label="내 크리스마스 트리로">내 트리</a>{/if}
 	<h1 class="title">익명편지</h1>
 	<TopbarMe />
 </div>

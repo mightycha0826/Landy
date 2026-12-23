@@ -1,5 +1,5 @@
-import { tick, untrack } from 'svelte';
-import { goto, pushState } from '$app/navigation';
+import { getContext, setContext, tick, untrack } from 'svelte';
+import { beforeNavigate, goto, pushState } from '$app/navigation';
 import { page } from '$app/state';
 import { UI, toast } from './state.svelte';
 import { scrollBehavior } from './motion';
@@ -14,10 +14,16 @@ import { scrollBehavior } from './motion';
  * ★ 홈이 기록의 맨 아래여야 한다 — 탭 전환은 switchTab 으로 기록을 바꿔 끼우고, 다른 화면에서 홈으로는 뒤로 간다(nav.ts).
  * 브라우저(설치 안 함)에서는 뒤로가기를 가로채지 않는다.
  *
- * 컴포넌트 초기화 중에 부른다 ((app)/+layout.svelte). 탭 링크의 onclick 에 쓸 switchTab 을 돌려준다.
+ * 크리스마스의 익명편지 탭은 한 주소 안에 화면이 둘(트리 /letters · 편지함 /letters?mail=1) — 편지함에서 뒤로는 트리, 트리에서 뒤로는 홈.
+ *
+ * 컴포넌트 초기화 중에 부른다 ((app)/+layout.svelte). 탭 링크의 onclick 에 쓸 switchTab 을 돌려준다 (다른 화면은 tabSwitcher() 로 받는다).
  */
 const ROOTS = ['/', '/letters', '/me'];
 const EXIT_MS = 2000;
+const SWITCH = 'tab-switch';
+type SwitchTab = (e: MouseEvent, href: string) => void;
+/** 탭 첫 화면 안의 링크(트리 ↔ 편지함)도 탭처럼 — 기록을 쌓지 않고 바꿔 끼운다 */
+export const tabSwitcher = () => getContext<SwitchTab>(SWITCH);
 
 export function useTabBack() {
 	let armedAt: string | null = null; // guard 를 쌓아 둔 탭
@@ -32,6 +38,11 @@ export function useTabBack() {
 		const p = page.url.pathname;
 		const guarded = !!page.state.guard;
 		untrack(() => onHistory(p, guarded));
+	});
+
+	// 같은 탭 안에서 링크 · goto 로 옮겼다(?mail · ?take) — guard 가 없어도 뒤로가기가 아니라 새로 들어온 것이다
+	beforeNavigate((nav) => {
+		if (nav.type !== 'popstate' && nav.type !== 'leave' && nav.from?.url.pathname === nav.to?.url.pathname) armedAt = null;
 	});
 
 	function arm(p: string) {
@@ -53,7 +64,8 @@ export function useTabBack() {
 		if (armedAt !== p) return arm(p); // 처음 들어왔다
 		armedAt = null;
 		if (p !== '/') {
-			void goto('/', { replaceState: true }); // 익명편지·프로필 탭에서 뒤로 → 채팅 홈
+			// 익명편지·프로필 탭에서 뒤로 → 채팅 홈 (편지함에서는 트리로)
+			void goto(page.url.searchParams.has('mail') ? '/letters' : '/', { replaceState: true });
 			return;
 		}
 		toast('뒤로가기를 한 번 더 누르면 종료됩니다', EXIT_MS);
@@ -72,7 +84,8 @@ export function useTabBack() {
 	}
 
 	async function go(href: string) {
-		if (page.url.pathname === new URL(href, location.href).pathname) {
+		const to = new URL(href, location.href);
+		if (page.url.pathname === to.pathname && page.url.searchParams.has('mail') === to.searchParams.has('mail')) {
 			window.scrollTo({ top: 0, behavior: scrollBehavior() });
 			return;
 		}
@@ -92,5 +105,6 @@ export function useTabBack() {
 		onHistory(page.url.pathname, !!page.state.guard);
 	}
 
+	setContext<SwitchTab>(SWITCH, switchTab);
 	return { switchTab };
 }

@@ -426,7 +426,9 @@ try {
 	// 익명편지 안내 — 처음 익명편지에 오면 (편지가 열려 있을 때)
 	await page.goto(`${BASE}/letters?tour`);
 	await tour.waitFor({ timeout: 8000 });
-	check('★ 처음 익명편지 → 익명편지 안내 (5단계 · 봉투 그림)', (await tour.locator('h2').innerText()) === '익명편지' && (await tour.locator('.dots i').count()) === 5 && (await tour.locator('.art .env').count()) === 1);
+	check('★ 처음 익명편지 → 익명편지 안내 (6단계 · 봉투 그림)', (await tour.locator('h2').innerText()) === '익명편지' && (await tour.locator('.dots i').count()) === 6 && (await tour.locator('.art .env').count()) === 1);
+	await tour.getByRole('button', { name: '다음' }).click(); await page.waitForTimeout(600);
+	check('봉투 색 = 쓴 사람의 성별', (await tour.locator('h2').innerText()) === '봉투 색은 쓴 사람의 성별');
 	await tour.getByRole('button', { name: '다음' }).click(); await page.waitForTimeout(600);
 	check('★ 우체통을 비춘다', (await tour.locator('h2').innerText()) === '우체통' && near(await page.locator('.tour .hole').boundingBox(), await page.locator('.wall .post').boundingBox(), 6));
 	await page.screenshot({ path: `${SP}/tour-letters.png` });

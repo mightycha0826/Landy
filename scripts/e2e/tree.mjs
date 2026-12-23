@@ -140,6 +140,37 @@ try {
 		check('누르면 편지함 · 다시 트리로 가는 단추', await page.getByRole('link', { name: '내 크리스마스 트리로' }).waitFor({ timeout: 4000 }).then(() => true, () => false));
 		await ctx.close();
 	}
+	console.log('[트리] 트리 ↔ 편지함 이동 (홈으로 튀지 않는다)');
+	{
+		const { ctx, page } = await open({ mine: { active: true, opened: false, open_at: iso(3 * 86400), tree: { token: TOKEN, skin: 'pine', notes: [] } } }, '/');
+		const at = async () => { await page.waitForTimeout(1200); const u = new URL(page.url()); return u.pathname + u.search; };
+		const seen = [];
+		await page.locator('a.tab', { hasText: '익명편지' }).click(); seen.push(await at());
+		await page.getByRole('link', { name: '익명편지 쓰러가기' }).click(); seen.push(await at());
+		check('★ "익명편지 쓰러가기" → 편지함에 머문다', seen.join(' ') === '/letters /letters?mail=1' && (await page.getByRole('link', { name: '편지 쓰기' }).count()) === 1, seen.join(' '));
+		await page.getByRole('link', { name: '편지 쓰기' }).click(); const write = await at();
+		await page.goBack(); const back = await at();
+		check('★ 편지 쓰기 → 쓰는 화면, 뒤로 → 편지함', write === '/letters/new' && back === '/letters?mail=1', `${write} ${back}`);
+		await page.goBack(); const tree = await at();
+		await page.goBack(); const home = await at();
+		check('편지함에서 뒤로 → 트리 → 홈', tree === '/letters' && home === '/', `${tree} ${home}`);
+		await page.locator('a.tab', { hasText: '익명편지' }).click(); await at();
+		await page.getByRole('link', { name: '익명편지 쓰러가기' }).click(); await at();
+		await page.getByRole('link', { name: '내 크리스마스 트리로' }).click();
+		check('편지함의 "내 트리" → 트리', (await at()) === '/letters' && (await page.getByText('통이 도착했어요').count()) === 1, page.url());
+		await page.goto(`${BASE}/letters?take=70`);
+		check('★ 이벤트 중에도 편지 알림을 누르면 그 편지가 열린다', await page.waitForURL('**/letters/m/70', { timeout: 6000 }).then(() => true, () => false), page.url());
+		await ctx.close();
+	}
+	console.log('[트리] 편지함 안내는 트리 위에 안 뜬다');
+	{
+		const { ctx, page } = await open({ mine: { active: true, opened: false, open_at: iso(3 * 86400), tree: { token: TOKEN, skin: 'pine', notes: [] } } }, '/letters?tour');
+		const tour = page.getByRole('dialog', { name: '사용법 안내' });
+		check('트리에서는 안내 없음', (await has(page, '통이 도착했어요')) && (await tour.count()) === 0);
+		await page.goto(`${BASE}/letters?mail=1&tour`);
+		check('편지함에 들어가면 안내', await tour.waitFor({ timeout: 8000 }).then(() => true, () => false));
+		await ctx.close();
+	}
 	console.log('[트리] 기간이 아니면 익명편지 탭은 편지함');
 	{
 		const { ctx, page } = await open({ xmas: false, mine: { active: false } }, '/letters');

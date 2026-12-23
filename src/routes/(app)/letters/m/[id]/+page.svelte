@@ -11,6 +11,7 @@
 	 */
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { mailbox } from '$lib/tree';
 	import { navigateFromOverlay } from '$lib/overlay.svelte';
 	import { page } from '$app/state';
 	import BackButton from '$lib/ui/BackButton.svelte';
@@ -301,7 +302,7 @@
 		onclose={() => (menu = false)}
 		ondone={() => {
 			// 메뉴 시트를 닫으며 이동 — 시트의 뒤로가기 칸과 이동이 서로 취소하지 않게 (lib/overlay.svelte.ts)
-			void navigateFromOverlay('/letters', { replaceState: true });
+			void navigateFromOverlay(mailbox(), { replaceState: true });
 			menu = false;
 		}}
 	/>

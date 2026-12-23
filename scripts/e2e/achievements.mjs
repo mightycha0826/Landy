@@ -17,11 +17,11 @@ try {
 
 	console.log('[업적 화면]');
 	await page.goto(U('/dev/achievements')); await page.locator('.grid').waitFor(); await page.waitForTimeout(400);
-	check('요약: 모은 업적 수 · 금 · 은 · 동 (특별 업적은 금 · 은 · 동에 안 셈)', (await page.locator('.summary').innerText()).replace(/\s+/g, ' ').includes('20 / 24') && (await page.locator('.metals').innerText()).replace(/\s+/g, '') === '금2은3동4', await page.locator('.summary').innerText());
+	check('요약: 모은 업적 수 · 금 · 은 · 동 (특별 업적은 금 · 은 · 동에 안 셈)', (await page.locator('.summary').innerText()).replace(/\s+/g, ' ').includes('21 / 25') && (await page.locator('.metals').innerText()).replace(/\s+/g, '') === '금2은3동4', await page.locator('.summary').innerText());
 	check('★ 대표 업적 3/3 · Landy 금 뱃지 2/5 (5개면 칸 5개, Phase 84)', (await page.locator('.feat-head h2').innerText()).includes('3/3') && (await page.locator('.five').innerText()).includes('2/5'));
 	check('★ 대표 업적 = 교복 깃의 배지 3개 (Phase 69 — 칸 줄 대신 교복)', (await page.locator('.featured .uniform button.pin [role="img"]').count()) === 3
 		&& (await page.locator('.featured .hint').innerText()) === '메달을 꾹 눌러 교복에 달아요');
-	check('메달 24개 · 잠긴 것은 잠김으로', (await page.locator('.grid .card').count()) === 24 && (await page.locator('.card.locked').count()) === 4);
+	check('메달 25개 · 잠긴 것은 잠김으로', (await page.locator('.grid .card').count()) === 25 && (await page.locator('.card.locked').count()) === 4);
 	check('★ 베타 테스터 — 특별 업적 ("특별" · 받음)', (await page.locator('.card', { hasText: '베타 테스터' }).locator('[aria-label="베타 테스터 특별"]').count()) === 1
 		&& (await page.locator('.card', { hasText: '베타 테스터' }).innerText()).includes('받음'));
 	check('새로 딴 업적에 NEW', (await page.locator('.card .new').count()) === 2);
@@ -41,7 +41,7 @@ try {
 			enamel: [...new Set([...document.querySelectorAll('.card .medal:not(.t0) .die')].map((d) => getComputedStyle(d.querySelector('.enamel')).fill))].length
 		};
 	});
-	check('★ Landy 뱃지는 아이콘 모양 핀 — 동그란 테 없이 판 · 두께 · 에나멜 · 광택 · 금속 선', die.landy === 13 && die.die === 13 && die.round === 0 && die.layers, JSON.stringify(die));
+	check('★ Landy 뱃지는 아이콘 모양 핀 — 동그란 테 없이 판 · 두께 · 에나멜 · 광택 · 금속 선', die.landy === 14 && die.die === 14 && die.round === 0 && die.layers, JSON.stringify(die));
 	check('★ 금속은 등급 색 (금 ≠ 동) · 에나멜은 뱃지마다 다른 색', die.gold && die.bronze && die.gold !== die.bronze && die.enamel >= 7, JSON.stringify(die));
 	await page.screenshot({ path: `${SP}/ach-1-grid.png`, fullPage: true });
 	await page.getByRole('button', { name: '편지', exact: true }).click();

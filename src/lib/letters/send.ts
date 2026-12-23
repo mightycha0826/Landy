@@ -3,6 +3,7 @@ import { errMsg, toast } from '../state.svelte';
 import { sendError, type SendResult } from './api';
 import { LIST } from './unread.svelte';
 import { POSTED } from './mailbox.svelte';
+import { mailbox } from '../tree';
 import { accountIsCurrent, accountToken } from '../accountScope';
 
 /**
@@ -28,5 +29,5 @@ export function afterSent(message: string) {
 	LIST.tab = 'sent';
 	POSTED.pending = true;
 	toast(message);
-	void goto('/letters', { replaceState: true });
+	void goto(mailbox(), { replaceState: true });
 }

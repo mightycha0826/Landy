@@ -41,7 +41,7 @@ async function open({ onboarded = true } = {}) {
 			return json({ status: 'waiting', reason: 'empty', poll_ms: 700 });
 		}
 		if (p.endsWith('/ai_chat_start')) return json({ status: 'ok', id: 'sample-ai', expires_at: iso(600), turns: 0, max_turns: 20, server_now: iso() });
-		if (/\/(ack_room|room_snapshot|room_view|close_if_expired)$/.test(p)) return json({ room_id: roomId, status: 'active', my_seat: 1, my_alias: '푸른고래', partner_alias: '새벽수달', expires_at: iso(45), round: 1, max_rounds: 0, extend_minutes: 10, vote_window_sec: 90, my_vote: null, partner_vote: null, partner_joined: true, partner_online: true, their_read_id: null, close_reason: null, server_now: iso(), next_hint: { kind: 'grade', label: '학년', typed: false } });
+		if (/\/(ack_room|room_snapshot|room_view|close_if_expired)$/.test(p)) return json({ room_id: roomId, status: 'active', my_seat: 1, my_alias: '푸른고래', partner_alias: '새벽수달', expires_at: iso(45), round: 1, max_rounds: 0, extend_minutes: 10, vote_window_sec: 90, my_vote: null, partner_vote: null, partner_joined: true, partner_online: true, their_read_id: null, close_reason: null, server_now: iso(), next_options: [{ kind: 'grade', label: '학년', typed: false, value: '1학년' }] });
 		if (p.endsWith('/partner_profile')) return json({ nickname: '새벽수달', bio: '', interests: [], mbti: null, badges: [] });
 		if (p.endsWith('/my_inquiries')) return st.failList ? json({ message: '조회 실패' }, 500) : json(st.inquiries);
 		if (p.endsWith('/send_inquiry')) {
@@ -148,6 +148,7 @@ try {
 		await page.waitForURL(`${BASE}/chat/${roomId}`);
 		await page.getByRole('region', { name: '대화 내용' }).waitFor();
 		check('다른 탭에서 매칭되면 대화방으로 연결', !await page.locator('.matching-bar').count());
+		await page.getByRole('radio', { name: '학년' }).click(); // 공개할 것은 직접 고른다 (Phase 103)
 		check('연장 동의 전에 공개되는 실제 학년 안내', await page.locator('.disclosure').innerText().then((s) => s.includes('1학년') && s.includes('그만해도 괜찮아요')));
 		check('대화 시작부 익명 범위 도움말 제공', await page.locator('.intro .privacy-summary').count() === 1);
 		check('매칭·AI 런타임 오류 없음', st.errors.length === 0);
