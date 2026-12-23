@@ -59,12 +59,15 @@
 		flex-direction: column;
 		gap: 6px;
 	}
+	/* 아주 좁은 화면(280)에서 자리가 모자라면 이름표가 꺾이지 않고 온도가 아랫줄로 */
 	.row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 	}
 	.label {
+		white-space: nowrap;
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--text-2);

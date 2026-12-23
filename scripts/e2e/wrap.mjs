@@ -204,6 +204,8 @@ const SCREENS = [
 	['dev-achievements', '/dev/achievements']
 ];
 
+const rendered = (p, sel) => p.waitForFunction((s) => !document.querySelector('.splash') && (document.querySelector(s)?.innerText ?? '').trim().length > 5, sel, { timeout: 30000 }).then(() => true, () => false);
+
 const found = {}; // 문제 → Set(폭)
 const note = (screen, kind, msg, w) => {
 	const key = `${screen} · ${kind} · ${msg}`;
@@ -228,9 +230,11 @@ try {
 		const page = await ctx.newPage();
 		const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
 		await page.goto(`${BASE}/`);
-		await page.locator('button.heart').waitFor({ timeout: 15000 });
+		await page.locator('button.heart').waitFor({ timeout: 45000 });
 		for (const [name, path, prep] of SCREENS) {
 			await page.goto(`${BASE}${path}`);
+			// 빈 화면을 재고 통과하지 않게 — 글이 뜰 때까지 기다리고, 끝내 안 뜨면 실패로 적는다
+			if (!(await rendered(page, name === 'me' ? '.who .temp' : 'body'))) note(name, '안 뜸', path, w);
 			await page.waitForTimeout(1300);
 			if (prep) await prep(page);
 			if (process.env.SHOTS) await page.screenshot({ path: `${OUT}/wrap-${ENGINE}-${name}-${w}.png`, fullPage: true }).catch(() => {});
@@ -245,8 +249,8 @@ try {
 		const gctx = await context(w, { gate: true, signed:true });
 		const gp = await gctx.newPage();
 		await gp.goto(`${BASE}/`);
-		await gp.locator('button.heart').waitFor({ timeout: 15000 });
-		await gp.goto(`${BASE}/letters`); await gp.waitForTimeout(1300);
+		await gp.locator('button.heart').waitFor({ timeout: 45000 });
+		await gp.goto(`${BASE}/letters`); if (!(await rendered(gp, 'body'))) note('gate', '안 뜸', '/letters', w); await gp.waitForTimeout(1300);
 		if (process.env.SHOTS) await gp.screenshot({ path: `${OUT}/wrap-${ENGINE}-gate-${w}.png`, fullPage: true }).catch(() => {});
 		const gr = await analyze(gp);
 		for (const [k, list] of Object.entries(gr)) for (const m of list) note('gate', k, m, w);

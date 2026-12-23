@@ -26,21 +26,34 @@ try {
 	};
 	const transformY = (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
 	const moving = (el) => el.getAnimations().some((a) => a.playState === 'running' && Number(a.effect.getTiming().duration) > 1);
+	// 짧은 모션이라 누른 뒤에 물으면 느린 컴퓨터에서는 이미 끝나 있다 — 누르기 전부터 화면 안에서 매 프레임 지켜본다
+	const sawMotion = (selector, text = '') => page.evaluate(([selector, text]) => new Promise((done) => {
+		const end = performance.now() + 5000;
+		const look = () => {
+			const el = [...document.querySelectorAll(selector)].find((e) => e.textContent.includes(text));
+			if (el?.getAnimations().some((a) => a.playState === 'running' && Number(a.effect.getTiming().duration) > 1)) done(true);
+			else if (performance.now() > end) done(false);
+			else requestAnimationFrame(look);
+		};
+		look();
+	}), [selector, text]);
 	await waitChat();
 	assert.equal(await page.locator('.row[data-mid]').first().evaluate(moving), false);
 	await page.locator('.composer textarea').fill('새 메시지 모션');
+	const appeared = sawMotion('.row', '새 메시지 모션');
 	await page.getByRole('button', { name: '보내기', exact: true }).click();
 	const newMessage = page.locator('.row', { has: page.locator('.bubble', { hasText: '새 메시지 모션' }) });
 	await newMessage.waitFor();
-	assert.equal(await newMessage.evaluate(moving), true);
+	assert.equal(await appeared, true);
 	await page.waitForTimeout(450);
 	assert.equal(await newMessage.evaluate(moving), false);
 	console.log('  PASS  기존 기록은 고정, 새 메시지만 등장한 뒤 모션 정리');
 
 	const textarea = page.locator('.composer textarea');
 	const before = await textarea.evaluate((el) => el.getBoundingClientRect().height);
+	const growing = sawMotion('.composer textarea');
 	await textarea.fill('첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄');
-	assert.equal(await textarea.evaluate(moving), true);
+	assert.equal(await growing, true);
 	await page.waitForTimeout(300);
 	assert(await textarea.evaluate((el) => el.getBoundingClientRect().height) > before);
 	await textarea.fill(Array(20).fill('긴 메시지').join('\n'));
