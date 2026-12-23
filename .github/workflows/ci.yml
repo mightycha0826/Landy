@@ -69,6 +69,10 @@ jobs:
     # ubuntu-latest(26.04)에는 playwright-core 1.55 가 Chromium 을 설치하지 못한다 — playwright 를 올리면 되돌려도 된다
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -82,11 +86,12 @@ jobs:
         # runner 컨텍스트는 job 수준 env 에서 못 쓴다 — 단계에서
         env:
           E2E_OUT: ${{ runner.temp }}/e2e-shots
+          E2E_SHARD: ${{ matrix.shard }}/3
         run: npm run test:ui
       - name: 실패하면 스크린샷 올리기
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-screenshots
+          name: e2e-screenshots-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e-shots
           retention-days: 7

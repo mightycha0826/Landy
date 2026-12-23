@@ -4,6 +4,8 @@
  *   npm run test:ui                 전부
  *   npm run test:ui -- react sheet  골라서
  *
+ * E2E_SHARD=0/3 이면 셋으로 나눈 첫 몫만 (GitHub 에서 나눠 돌린다 — 한 번에 다 돌리면 30분에 걸린다).
+ *
  * 스위트마다 자기 포트에 vite dev 를 띄운다. back · login · notices · letters · update-notes 는 여기서 5199 에 띄워 준다.
  * 스크린샷은 저장소 밖(E2E_OUT, 기본 OS 임시 폴더/landy-e2e)에.
  */
@@ -25,7 +27,9 @@ if (unknown.length) {
 	console.error(`없는 테스트: ${unknown.join(', ')}\n있는 것: ${ALL.join(', ')}`);
 	process.exit(2);
 }
-const suites = pick.length ? pick : ALL;
+const [shard, shards] = (process.env.E2E_SHARD ?? '0/1').split('/').map(Number);
+const suites = (pick.length ? pick : ALL).filter((_, i) => i % shards === shard);
+if (!suites.length) throw new Error(`돌릴 테스트가 없다 (E2E_SHARD=${process.env.E2E_SHARD})`);
 
 const env = {
 	...process.env,
