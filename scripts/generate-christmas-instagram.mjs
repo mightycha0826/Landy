@@ -55,7 +55,7 @@ const slides = [
 		<div class="art big" style="--z:2.28">${await tree('night', 12)}</div></section>`,
 	`<section class="slide cream">
 		<h1>트리 하나 고르고,<br>링크만 보내</h1>
-		<p>링크만 열면 로그인 없이도 트리가 보여.<br>편지는 Landy에 가입한 친구가 익명으로 달아.</p>
+		<p>친구는 링크만 열면 돼.<br>로그인 없이 익명 편지를 달 수 있어.</p>
 		<div class="bands"><div class="b1" style="--z:.94">${await tree('snow', 4, true)}</div><div class="b2" style="--z:.94">${await tree('pine', 7, true)}</div><div class="b3" style="--z:.94">${await tree('night', 10, true)}</div></div></section>`,
 	`<section class="slide red">
 		<h1>12월 25일 0시,<br>전부 열려</h1>

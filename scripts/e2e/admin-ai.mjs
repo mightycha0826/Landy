@@ -25,6 +25,7 @@ let dmStatus = 'closed';
 // 트리 편지 신고 (Phase 120) — AI 가 걸어 내린 편지
 const TREEREP = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 let treeRemoved = true;
+let treeGuest = false; // 로그인 없이 단 편지 (Phase 124) — 작성자 계정이 없다
 let exportRange = null;
 const row = (id, source, reporter) => ({ id, created_at: t, reason: source === 'auto' ? 'self_harm' : 'harassment', note: source === 'auto' ? '[자동 감지] "요즘 사라지고 싶어" — 위기 신호' : '욕했어요', status: 'open', reported_id: A, reporter_id: reporter, source, reported_30d: 1, evidence_count: 2, reported_status: 'active' });
 const RPC = {
@@ -55,9 +56,9 @@ const RPC = {
 	// 이름 편지 신고 (Phase 23) — letter_id = 편지 줄기 id
 	admin_letter_report: (a) => a?.p_id === TREEREP ? ({
 		report: { id: TREEREP, created_at: t, target_type: 'tree', letter_id: 77, comment_id: null, reason: 'harassment', note: '[자동 감지] 괴롭힘', status: 'open',
-			reported_id: A, reporter_id: null, source: 'auto', handled_by: null, handled_at: null, action_note: null },
+			reported_id: treeGuest ? null : A, reporter_id: null, source: 'auto', handled_by: null, handled_at: null, action_note: null },
 		evidence: [{ ord: 1, kind: 'tree', alias: '말랑수달', body: '너 진짜 싫어', sent_at: t }],
-		target: { note_removed: treeRemoved }, reported: { status: 'active', strikes: 0, suspended_until: null, created_at: t },
+		target: { note_removed: treeRemoved }, reported: treeGuest ? null : { status: 'active', strikes: 0, suspended_until: null, created_at: t },
 		history: [], chat_reports: 0, reporter_filed: 0, reporter_dismissed: 0
 	}) : ({
 		report: { id: DMREP, created_at: t, target_type: 'dm', letter_id: 42, comment_id: null, reason: 'harassment', note: '누군지 모를 사람이 계속', status: 'open',
@@ -213,6 +214,10 @@ try {
 	await page.getByRole('button', { name: '트리 편지 내리기' }).click();
 	await acked('트리 편지 내림').waitFor();
 	check('다시 내리기', calls.filter((c) => c[0] === 'tree_note').at(-1)?.[1].p_removed === true);
+	treeGuest = true;
+	await page.goto(U(`/admin/letters/${TREEREP}`));
+	await page.getByText('신고 시점 사본').waitFor();
+	check('★ 로그인 없이 단 편지 — 작성자 없음 · 조치 · 신원 확인 칸이 없고 편지 내리기만', (await page.getByRole('heading', { name: '작성자 없음' }).count()) === 1 && (await page.getByRole('heading', { name: /^(조치|신원 확인)$/ }).count()) === 0 && (await page.getByRole('link', { name: /작성자 계정/ }).count()) === 0 && (await page.getByRole('button', { name: /트리 편지 내리기|다시 보이기/ }).count()) === 1);
 
 	console.log('[대화 백업 (CSV)]');
 	await page.goto(U('/admin/rooms'));

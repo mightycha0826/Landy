@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { UI, promptInstall, toast } from '$lib/state.svelte';
 	import { detectEnv, needsChrome, openExternalUrl } from '$lib/platform';
 
@@ -70,7 +71,12 @@
 <div class="page gate">
 	<img class="appicon" src="/icon-192.png" alt="" width="56" height="56" />
 	<div class="mark wordmark">Landy</div>
-	<p>우리 학교에서 만나는 익명친구.<br />짧은 대화와 익명편지로 시작해 봐요.</p>
+	{#if page.url.searchParams.has('tree')}
+		<!-- 친구 트리에 편지를 달고 "내 트리도 만들기" 로 왔다 (Phase 124) -->
+		<p>내 크리스마스 트리를 만들어 볼까요?<br />랜디를 설치하고 학교 이메일로 가입하면 돼요.</p>
+	{:else}
+		<p>우리 학교에서 만나는 익명친구.<br />짧은 대화와 익명편지로 시작해 봐요.</p>
+	{/if}
 	<a class="preview-link" href="/welcome">설치 전에 대화와 편지 둘러보기 →</a>
 	<nav aria-label="약관 및 정책" class="legal-links"><a href="/legal/terms">이용약관</a> · <a href="/legal/privacy">개인정보 처리방침</a> · <a href="/legal/policy">운영정책</a></nav>
 

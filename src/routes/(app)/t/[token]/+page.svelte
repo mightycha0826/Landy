@@ -1,24 +1,29 @@
 <script lang="ts">
 	/**
 	 * 친구 트리 (Phase 113) — 링크(/t/토큰)로 들어온다. 장식과 익명 이름만 보이고 편지 내용은 주인만 크리스마스에 본다.
-	 * 설치 · 로그인 전인 손님(인스타 링크)도 트리는 본다 — 이름 없이 장식만, 편지 달기는 앱으로 안내 (Phase 123).
+	 * 설치 · 로그인 전인 손님(인스타 링크)도 트리를 보고(Phase 123 — 이름 없이 장식만) 무료 장식으로 편지를 단다(Phase 124).
+	 * 손님이 달고 나면 "내 트리도 만들기" → 설치 · 가입.
 	 * "편지 달기" → 장식 고르기(기본 무료 · 고급 20쿠키) → 300자 → 달기. 한 트리에 하루 3통. 내 트리면 /tree 로.
 	 */
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { navigateFromOverlay } from '$lib/overlay.svelte';
 	import BackButton from '$lib/ui/BackButton.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import XmasTree from '$lib/ui/XmasTree.svelte';
 	import Ornament from '$lib/ui/Ornament.svelte';
 	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { S, UI, errMsg, toast } from '$lib/state.svelte';
-	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
+	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addGuestNote, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
 
 	const token = $derived(page.params.token ?? '');
 	const guest = $derived(!UI.standalone || !S.session);
 	let data = $state<TreeView | null>(null);
 	let failed = $state(false);
 	let writing = $state(false);
+	/** 손님이 방금 달았다 — 가입 안내 창 · 아래 단추도 가입으로 */
+	let sent = $state(false);
+	let invite = $state(false);
 	let orn = $state('ball');
 	let body = $state('');
 	let busy = $state(false);
@@ -36,13 +41,18 @@
 		if (token) void load();
 	});
 
+	// 로그인한 채 브라우저로 온 학생은 계정으로 단다
+	const anon = $derived(!S.session);
+	const ornaments = $derived(anon ? ORNAMENTS.filter((o) => !o.price) : ORNAMENTS);
 	const price = $derived(ORNAMENTS.find((o) => o.code === orn)?.price ?? 0);
 	const left = $derived(DAILY_MAX - (data?.today ?? 0));
 
-	/** 손님 — 브라우저면 설치 안내로, 앱인데 로그인 전이면 로그인하고 이 트리로 돌아온다 */
-	function join() {
-		if (UI.standalone) UI.afterLogin = page.url.pathname;
-		void goto(UI.standalone ? '/login' : '/install');
+	/** 내 트리도 만들기 — 브라우저면 설치 안내로, 앱인데 로그인 전이면 가입 · 로그인하고 내 트리로 */
+	async function join() {
+		if (UI.standalone) UI.afterLogin = '/letters';
+		// 창이 떠 있으면 창의 뒤로가기 칸부터 걷고 옮긴다 (lib/overlay.svelte.ts)
+		await navigateFromOverlay(UI.standalone ? '/login' : '/install?tree');
+		invite = false;
 	}
 
 	async function send() {
@@ -50,12 +60,13 @@
 		if (!body.trim()) return toast('편지를 적어 주세요');
 		busy = true;
 		try {
-			const r = await addNote(token, orn, body);
+			const r = await (anon ? addGuestNote : addNote)(token, orn, body);
 			syncCookies(r.cookies);
 			if (r.status === 'ok') {
 				writing = false;
 				body = '';
-				toast('편지를 달았어요. 크리스마스에 열려요');
+				if (guest) sent = invite = true;
+				else toast('편지를 달았어요. 크리스마스에 열려요');
 				await load();
 			} else toast(addError(r.status));
 		} catch (e) {
@@ -89,8 +100,13 @@
 		</div>
 		<XmasTree skin={data.skin ?? 'pine'} notes={data.notes ?? []} />
 		{#if guest}
-			<button class="btn xm-red" onclick={join}>나도 편지 달기</button>
-			<p class="muted center-s">편지는 랜디 앱에서 로그인하고 달 수 있어요</p>
+			{#if sent}
+				<button class="btn xm-red" onclick={join}>내 트리도 만들기</button>
+				<button class="btn-ghost" onclick={() => (writing = true)}>한 통 더 달기</button>
+			{:else}
+				<button class="btn xm-red" onclick={() => (writing = true)}>편지 달기</button>
+				<p class="muted center-s">로그인 없이 익명으로 달려요</p>
+			{/if}
 		{:else if left > 0}
 			<button class="btn xm-red" onclick={() => (writing = true)}>편지 달기</button>
 			<p class="muted center-s">익명으로 달려요 · 오늘 이 트리에 {left}통 더 달 수 있어요</p>
@@ -105,7 +121,7 @@
 		<div class="sheet">
 			<h2>장식을 골라요</h2>
 			<div class="orns" role="radiogroup" aria-label="장식">
-				{#each ORNAMENTS as o (o.code)}
+				{#each ornaments as o (o.code)}
 					<button class="o" class:on={orn === o.code} role="radio" aria-checked={orn === o.code} onclick={() => (orn = o.code)}>
 						<Ornament code={o.code} size={34} />
 						<span class="ol">{o.label}</span>
@@ -121,7 +137,23 @@
 	</Sheet>
 {/if}
 
+{#if invite}
+	<Sheet onclose={() => (invite = false)} label="편지를 달았어요">
+		<div class="sheet done">
+			<Ornament code={orn} size={64} outline />
+			<h2>편지를 달았어요</h2>
+			<p class="muted">크리스마스에 열려요. 내 트리도 만들면<br />친구들이 나에게 익명 편지를 달아 줘요.</p>
+			<button class="btn xm-red" onclick={join}>내 트리도 만들기</button>
+			<p class="muted small">충남삼성고 학교 이메일로 가입해요</p>
+		</div>
+	</Sheet>
+{/if}
+
 <style>
+	.done {
+		align-items: center;
+		text-align: center;
+	}
 	.xt {
 		gap: 14px;
 		padding-top: 12px;

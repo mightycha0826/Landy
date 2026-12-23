@@ -42,6 +42,7 @@ async function open(state, path) {
 		if (rpc === 'tree_note_report') return json({ status: 'ok' });
 		if (rpc === 'tree_view') return json(state.view);
 		if (rpc === 'tree_note_add') return json(state.add ?? { status: 'ok', cookies: 0 });
+		if (rpc === 'tree_note_add_guest') return json(state.add ?? { status: 'ok' });
 		if (rpc === 'tree_browse') { const off = req.postDataJSON().p_offset; return json({ status: 'ok', trees: off ? [] : [['김하나', 'pine', 3], ['박두리', 'snow', 0], ['이세나', 'night', 15]].map(([name, skin, count], i) => ({ token: TOKEN.slice(0, -1) + i, name, grade: 1, skin, count })) }); }
 		if (rpc === 'dm_mailbox') return json({ letters: [], folders: [] });
 		if (rpc === 'my_rooms') return json({ rooms: [], server_now: iso() });
@@ -202,13 +203,44 @@ try {
 		check('이름표 · 뒤로 단추 없음', (await page.locator('.orn .who').count()) === 0 && (await page.getByRole('button', { name: '뒤로' }).count()) === 0);
 		check('★ 서버에는 tree_view 한 번만', calls.length === 1 && calls[0].rpc === 'tree_view', JSON.stringify(calls.map((c) => c.rpc)));
 		await page.screenshot({ path: `${OUT}/tree-guest.png` });
-		await page.getByRole('button', { name: '나도 편지 달기' }).click();
-		check('★ 편지 달기는 설치 안내로', await page.waitForURL(/\/install/, { timeout: 4000 }).then(() => true, () => false));
+		check('로그인 없이 달린다는 안내', await has(page, '로그인 없이 익명으로'));
+		const write = async (text) => { await page.getByRole('textbox', { name: '편지' }).fill(text); await page.getByRole('button', { name: '달기', exact: true }).click(); };
+		await page.getByRole('button', { name: '편지 달기' }).click();
+		check('★ 손님은 무료 장식 4종만', (await page.getByRole('radio').count()) === 4 && (await page.locator('.o [aria-label^="쿠키"]').count()) === 0);
+		await page.getByRole('radio', { name: /양말/ }).click();
+		await write('로그인 없이 달아 봤어');
+		const invited = await page.getByRole('dialog').getByRole('button', { name: '내 트리도 만들기' }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+		const sent = calls.filter((c) => c.rpc === 'tree_note_add_guest');
+		check('★ 손님 함수로 달고 "내 트리도 만들기" 창', invited && sent.length === 1 && sent[0].args.p_ornament === 'sock' && /^[0-9a-f-]{36}$/.test(sent[0].args.p_guest) && !calls.some((c) => c.rpc === 'tree_note_add'), JSON.stringify(calls));
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `${OUT}/tree-guest-sent.png` });
+		await page.goBack(); await page.waitForTimeout(500);
+		check('창을 뒤로 닫으면 트리에 남고 단추도 가입으로', page.url().includes('/t/') && (await page.getByRole('dialog').count()) === 0 && (await page.getByRole('button', { name: '내 트리도 만들기' }).count()) === 1, page.url());
+		await page.getByRole('button', { name: '한 통 더 달기' }).click();
+		await write('한 통 더');
+		await page.getByRole('dialog').getByRole('button', { name: '내 트리도 만들기' }).click();
+		const ids = calls.filter((c) => c.rpc === 'tree_note_add_guest').map((c) => c.args.p_guest);
+		check('같은 브라우저는 같은 번호', ids.length === 2 && ids[0] === ids[1], ids.join());
+		check('★ 내 트리도 만들기 → 트리용 설치 안내', (await page.waitForURL(/\/install\?tree/, { timeout: 4000 }).then(() => true, () => false)) && (await has(page, '내 크리스마스 트리를 만들어 볼까요')), page.url());
+		await page.waitForTimeout(800);
+		check('설치 안내에 머문다', page.url().includes('/install?tree'), page.url());
+		await page.screenshot({ path: `${OUT}/tree-guest-install.png` });
+		await ctx.close();
+	}
+	{
+		const { ctx, page } = await open({ guest: true, add: { status: 'daily_limit' }, view: { status: 'ok', own: false, skin: 'pine', open_at: iso(3 * 86400), notes: [] } }, `/t/${TOKEN}?gate`);
+		await page.getByRole('button', { name: '편지 달기' }).click();
+		await page.getByRole('textbox', { name: '편지' }).fill('네 번째');
+		await page.getByRole('button', { name: '달기', exact: true }).click();
+		check('한도면 이유를 알리고 쓴 글은 남는다', (await has(page, '하루 3통까지')) && (await page.getByRole('textbox', { name: '편지' }).inputValue()) === '네 번째');
 		await ctx.close();
 	}
 	{
 		const { ctx, page } = await open({ guest: true, view: { status: 'ok', own: false, skin: 'snow', open_at: iso(3 * 86400), notes: [] } }, `/t/${TOKEN}`);
-		await page.getByRole('button', { name: '나도 편지 달기' }).click();
+		await page.getByRole('button', { name: '편지 달기' }).click();
+		await page.getByRole('textbox', { name: '편지' }).fill('앱에서');
+		await page.getByRole('button', { name: '달기', exact: true }).click();
+		await page.getByRole('dialog').getByRole('button', { name: '내 트리도 만들기' }).click();
 		check('앱인데 로그인 전이면 로그인으로', await page.waitForURL(/\/login/, { timeout: 4000 }).then(() => true, () => false));
 		await ctx.close();
 	}

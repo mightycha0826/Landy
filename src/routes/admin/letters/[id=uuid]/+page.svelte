@@ -22,6 +22,8 @@
 		tree: '트리에 단 사람 (트리 주인에게는 익명)'
 	};
 	const tree = $derived(r.target_type === 'tree');
+	/** 로그인 없이 단 트리 편지 (Phase 124) — 작성자 계정이 없다 */
+	const nobody = $derived(r.reported_id === null);
 	const live = $derived(d.target.thread_status != null && d.target.thread_status !== 'removed');
 
 	const askRemove = confirmed(() => '이 편지를 내릴까요? 보낸 사람 · 받는 사람 모두에게서 사라지고, 기록이 남습니다.');
@@ -52,7 +54,7 @@
 				{/each}
 			</div>
 			<p class="a-hint">
-				{#if tree}트리 편지: 트리 주인에게는 이 익명 이름으로만 보였습니다. 쓴 사람이 누구인지는 아래 신원 확인(관리자, 기록 남음)으로 봅니다.<br />{/if}
+				{#if tree}트리 편지: 트리 주인에게는 이 익명 이름으로만 보였습니다. {nobody ? '로그인 없이 달아서 쓴 사람을 알 수 없습니다.' : '쓴 사람이 누구인지는 아래 신원 확인(관리자, 기록 남음)으로 봅니다.'}<br />{/if}
 				이름 편지: 보낸 사람은 받는 사람에게 이 익명 이름으로만 보였습니다. 받는 사람 이름은 학교 명단 이름입니다.
 				보낸 사람이 누구인지는 아래 신원 확인(관리자, 기록 남음)으로 봅니다.
 			</p>
@@ -81,6 +83,12 @@
 			{/if}
 		</section>
 
+		{#if nobody}
+			<section class="a-card">
+				<h2 class="a-h2">작성자 없음</h2>
+				<p class="a-hint">트리 링크에서 로그인 없이 단 편지입니다. 경고 · 정지할 계정이 없어 편지 내리기만 할 수 있습니다. 트리 주인이 신고했으면 같은 브라우저의 다음 편지는 자동으로 버려집니다.</p>
+			</section>
+		{:else}
 		<ReportedCard
 			title="신고된 사람"
 			reported={d.reported}
@@ -93,12 +101,14 @@
 				<dd class="num" class:danger={d.chat_reports > 0}>{d.chat_reports}건</dd>
 			{/snippet}
 		</ReportedCard>
+		{/if}
 		{#if r.source === 'auto'}
 			<AutoReportCard />
 		{:else}
 			<ReporterCard filed={d.reporter_filed} dismissed={d.reporter_dismissed} filedLabel="낸 편지 신고" />
 		{/if}
 
+		{#if !nobody}
 		<section class="a-card">
 			<h2 class="a-h2">조치</h2>
 			<SanctionForm
@@ -113,14 +123,16 @@
 			/>
 		</section>
 
+		{/if}
+
 		<section class="a-card">
 			<div class="a-links">
-				<a href="/admin/users/{r.reported_id}">작성자 계정 →</a>
+				{#if !nobody}<a href="/admin/users/{r.reported_id}">작성자 계정 →</a>{/if}
 				{#if r.reporter_id}<a href="/admin/users/{r.reporter_id}">신고자 계정 →</a>{/if}
 			</div>
 		</section>
 
-		{#if admin}<IdentityCard {form} reportedLabel="작성자" />{/if}
+		{#if admin && !nobody}<IdentityCard {form} reportedLabel="작성자" />{/if}
 	</aside>
 </div>
 

@@ -19,7 +19,8 @@ type ReportBase = {
 	reason: string;
 	note: string;
 	status: ReportStatus;
-	reported_id: string;
+	/** 로그인 없이 단 트리 편지(Phase 124)면 null */
+	reported_id: string | null;
 	/** AI 자동 감지(source = auto)면 null */
 	reporter_id: string | null;
 	source?: 'user' | 'auto';

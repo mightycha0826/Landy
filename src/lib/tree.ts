@@ -25,7 +25,7 @@ export type TreeView = {
 	today?: number;
 	notes?: Note[];
 };
-export type AddStatus = 'ok' | 'not_found' | 'own' | 'closed' | 'not_eligible' | 'daily_limit' | 'bad_ornament' | 'not_enough_cookies' | 'empty' | 'too_long';
+export type AddStatus = 'ok' | 'not_found' | 'own' | 'closed' | 'not_eligible' | 'daily_limit' | 'bad_ornament' | 'not_enough_cookies' | 'empty' | 'too_long' | 'busy';
 
 export const SKINS: { code: Skin; label: string }[] = [
 	{ code: 'pine', label: '초록 숲' },
@@ -52,6 +52,20 @@ export const saveTree = (skin: Skin) => rpc<{ status: 'ok' | 'bad_skin' | 'close
 export const viewTree = (token: string) => rpc<TreeView>('tree_view', { p_token: token, ...pv });
 export const addNote = (token: string, ornament: string, body: string) =>
 	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add', { p_token: token, p_ornament: ornament, p_body: body, ...pv });
+/** 로그인 없이 달기 (Phase 124) — 무료 장식만. 하루 3통은 이 브라우저의 무작위 번호로 센다 */
+export const addGuestNote = (token: string, ornament: string, body: string) =>
+	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add_guest', { p_token: token, p_ornament: ornament, p_body: body, p_guest: guestId() });
+let guestKey: string | null = null;
+function guestId() {
+	if (guestKey) return guestKey;
+	try {
+		guestKey = localStorage.getItem('tree-guest');
+		if (!guestKey) localStorage.setItem('tree-guest', (guestKey = crypto.randomUUID()));
+	} catch {
+		guestKey ??= crypto.randomUUID(); // 저장을 막은 브라우저 — 이 화면이 떠 있는 동안만
+	}
+	return guestKey;
+}
 export const hideNote = (id: number) => rpc<boolean>('tree_note_hide', { p_id: id });
 /** 받은 트리 편지 신고 (Phase 120) — 그 편지는 숨고 보낸 사람은 차단된다 */
 export const reportNote = (id: number, reason: string, note: string) =>
@@ -95,6 +109,7 @@ export function addError(s: AddStatus) {
 			daily_limit: `한 트리에는 하루 ${DAILY_MAX}통까지 달 수 있어요`,
 			bad_ornament: '장식을 다시 골라 주세요',
 			not_enough_cookies: '쿠키가 모자라요',
+			busy: '지금은 편지가 많이 몰렸어요. 나중에 다시 달아 주세요',
 			empty: '편지를 적어 주세요',
 			too_long: `편지는 ${NOTE_MAX}자까지예요`
 		} as Record<string, string>

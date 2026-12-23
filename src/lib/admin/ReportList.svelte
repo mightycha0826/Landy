@@ -51,7 +51,7 @@
 						<td class="clip"><a href="/admin/{letter ? 'letters' : 'reports'}/{report.id}">{letter ? ('preview' in report && report.preview) || '(내용 없음)' : report.note || '(메모 없음)'}</a></td>
 						{#if !letter}<td class="r num muted">{'evidence_count' in report ? report.evidence_count : 0}</td>{/if}
 						<td class="mono">
-							{shortId(report.reported_id)}
+							{report.reported_id ? shortId(report.reported_id) : '비로그인'}
 							{#if report.reported_status && report.reported_status !== 'active'}<span class="pill red">{report.reported_status === 'banned' ? '영구정지' : '정지'}</span>{/if}
 						</td>
 						<td class="r num" class:danger={report.reported_30d >= 2}>{report.reported_30d}</td>
