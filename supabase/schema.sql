@@ -2961,7 +2961,7 @@ begin
         from private.dm_msgs d where q.kind = 'dm' and d.id = q.ref_id
       union all
       -- 트리 편지 (Phase 120) — 앞뒤 대화가 없다
-      select n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
+      select coalesce('[적은 이름: ' || n.sender_name || '] ', '') || n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
     ) x
    where q.status = 'working' and q.claimed_at = now();
   return v_out;
@@ -8560,6 +8560,8 @@ create table if not exists private.tree_notes (
 alter table private.tree_notes add column if not exists removed boolean not null default false;
 -- 로그인 없이 단 편지 (Phase 124) — 그 브라우저의 무작위 번호. 보낸 계정(sender_id)은 없다
 alter table private.tree_notes add column if not exists guest_id uuid;
+-- 쓴 사람이 적은 이름 (Phase 125, 선택) — 편지를 열 때 주인에게만. 밖에서는 늘 alias
+alter table private.tree_notes add column if not exists sender_name text check (char_length(sender_name) between 1 and 20);
 create index if not exists tree_notes_owner on private.tree_notes (owner_id, id);
 create index if not exists tree_notes_sender on private.tree_notes (sender_id, owner_id, created_at);
 alter table private.tree_notes enable row level security;
@@ -8594,7 +8596,7 @@ begin
   return jsonb_build_object('active', true, 'open_at', s.xmas_open_at, 'opened', v_open, 'server_now', now(),
     'tree', jsonb_build_object('token', t.token, 'skin', t.skin,
       'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'alias', n.alias, 'ornament', n.ornament, 'at', n.created_at,
-                                  'body', case when v_open then n.body end) order by n.id)
+                                  'body', case when v_open then n.body end, 'name', case when v_open then n.sender_name end) order by n.id)
                            from (select * from private.tree_notes where owner_id = me and not hidden and not removed order by id limit 500) n), '[]'::jsonb)));
 end
 $fn$;
@@ -8644,9 +8646,21 @@ begin
 end
 $fn$;
 
+-- 쓴 사람이 스스로 적은 이름 (Phase 125) — 한 줄 20자, 비우면 null. 본문과 같은 규칙 필터
+create or replace function private.tree_note_name(p_name text)
+returns text language plpgsql stable security definer set search_path = '' as $fn$
+declare v text := nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 20), ''); bad text;
+begin
+  bad := private.rule_violation(v);
+  if bad is not null then raise exception '%', bad; end if;
+  return v;
+end
+$fn$;
+revoke all on function private.tree_note_name(text) from public, anon, authenticated;
+
 -- 편지 달기 — ok | not_found | own | closed | not_eligible | daily_limit | bad_ornament | not_enough_cookies | empty | too_long
 --   규칙 필터에 걸리면 personal_info · blocked_word 오류 (채팅 · 편지와 같다)
-create or replace function public.tree_note_add(p_token uuid, p_ornament text, p_body text, p_preview boolean default false)
+create or replace function public.tree_note_add(p_token uuid, p_ornament text, p_body text, p_preview boolean default false, p_name text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $fn$
 declare
   me uuid := auth.uid();
@@ -8654,6 +8668,7 @@ declare
   t private.trees%rowtype;
   v_price int;
   v_alias text;
+  v_name text := private.tree_note_name(p_name);
   v_id bigint;
   v_body text := btrim(coalesce(p_body, ''));
   v_day timestamptz := ((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
@@ -8682,8 +8697,8 @@ begin
   end if;
   -- 같은 트리에는 늘 같은 익명 이름
   select n.alias into v_alias from private.tree_notes n where n.owner_id = t.owner_id and n.sender_id = me order by n.id limit 1;
-  insert into private.tree_notes (owner_id, sender_id, alias, ornament, body)
-    values (t.owner_id, me, coalesce(v_alias, public.random_alias()), p_ornament, v_body)
+  insert into private.tree_notes (owner_id, sender_id, alias, sender_name, ornament, body)
+    values (t.owner_id, me, coalesce(v_alias, public.random_alias()), v_name, p_ornament, v_body)
     returning id into v_id;
   if v_price > 0 then perform private.cookie_add(me, -v_price, 'ornament', v_id::text); end if;
   -- 크리스마스 뱃지 (Phase 111) — 받은 사람은 트리, 단 사람은 산타
@@ -8709,9 +8724,9 @@ $fn$;
 
 revoke all on function private.tree_ornaments() from public, anon, authenticated;
 revoke all on function public.tree_mine(boolean), public.tree_save(text, boolean), public.tree_view(uuid, boolean),
-  public.tree_note_add(uuid, text, text, boolean), public.tree_note_hide(bigint) from public, anon;
+  public.tree_note_add(uuid, text, text, boolean, text), public.tree_note_hide(bigint) from public, anon;
 grant execute on function public.tree_mine(boolean), public.tree_save(text, boolean), public.tree_view(uuid, boolean),
-  public.tree_note_add(uuid, text, text, boolean), public.tree_note_hide(bigint) to authenticated;
+  public.tree_note_add(uuid, text, text, boolean, text), public.tree_note_hide(bigint) to authenticated;
 notify pgrst, 'reload schema';
 
 -- ════════════════════════════════════════════════════════════════════
@@ -8734,7 +8749,7 @@ create trigger tree_notes_mod_enqueue after insert on private.tree_notes
 create or replace function private.tree_copy_evidence(p_report uuid, p_note bigint)
 returns void language sql security definer set search_path = '' as $fn$
   insert into private.letter_report_evidence (report_id, ord, kind, alias, body, sent_at)
-  select p_report, 1, 'tree', n.alias, n.body, n.created_at from private.tree_notes n where n.id = p_note
+  select p_report, 1, 'tree', n.alias, coalesce('[적은 이름: ' || n.sender_name || '] ', '') || n.body, n.created_at from private.tree_notes n where n.id = p_note
   on conflict do nothing;
 $fn$;
 
@@ -9123,7 +9138,7 @@ notify pgrst, 'reload schema';
 -- Phase 124 — 로그인 없이 트리 편지 달기 (인스타 링크에서 바로)
 --  · 손님(anon)이 tree_note_add_guest 로 단다. 계정이 없어 브라우저의 무작위 번호로 하루 3통을 센다.
 --  · 주인이 신고하면 숨고 신고함에 "작성자 없음"으로 들어온다. 그 브라우저의 다음 편지는 버린다. AI 검토도 똑같이 받는다.
---  · 도배가 심하면 손님만 바로 막는다: revoke execute on function public.tree_note_add_guest(uuid, text, text, uuid) from anon;
+--  · 도배가 심하면 손님만 바로 막는다: revoke execute on function public.tree_note_add_guest(uuid, text, text, uuid, text) from anon;
 --  (tree_notes.guest_id · auto_report_tree · tree_note_report 는 제자리에서 고쳤다)
 --  실DB 는 supabase/migrations/20261223150000_tree_guest_note_phase124.sql 을 실행한다 (Phase 123 다음에, 여러 번 실행해도 같다).
 -- ════════════════════════════════════════════════════════════════════
@@ -9141,7 +9156,7 @@ alter table private.tree_guest_hits enable row level security;
 -- 손님의 편지 달기 — ok | not_found | closed | daily_limit | busy | bad_ornament | empty | too_long
 --   무료 장식만. 한 브라우저가 한 트리에 하루 3통 · 한 트리가 손님 편지 하루 30통 · 한 인터넷 주소에서 한 시간 100통
 --   (기숙사 · 학교 와이파이는 모두 같은 주소라 주소 한도는 넉넉하게). 규칙 필터 · AI 검토는 표의 트리거가 똑같이 한다.
-create or replace function public.tree_note_add_guest(p_token uuid, p_ornament text, p_body text, p_guest uuid)
+create or replace function public.tree_note_add_guest(p_token uuid, p_ornament text, p_body text, p_guest uuid, p_name text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $fn$
 declare
   t private.trees%rowtype;
@@ -9149,6 +9164,7 @@ declare
   v_ip text;
   v_price int;
   v_alias text;
+  v_name text := private.tree_note_name(p_name);
   v_body text := btrim(coalesce(p_body, ''));
   v_day timestamptz := ((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
 begin
@@ -9183,8 +9199,8 @@ begin
   end if;
 
   select n.alias into v_alias from private.tree_notes n where n.owner_id = t.owner_id and n.guest_id = p_guest order by n.id limit 1;
-  insert into private.tree_notes (owner_id, sender_id, guest_id, alias, ornament, body)
-    values (t.owner_id, null, p_guest, coalesce(v_alias, public.random_alias()), p_ornament, v_body);
+  insert into private.tree_notes (owner_id, sender_id, guest_id, alias, sender_name, ornament, body)
+    values (t.owner_id, null, p_guest, coalesce(v_alias, public.random_alias()), v_name, p_ornament, v_body);
   if v_ip is not null then insert into private.tree_guest_hits (ip_hash) values (v_ip); end if;
   perform private.bump(t.owner_id, 'xmas26_tree');
   if (select count(*) from private.tree_notes n where n.owner_id = t.owner_id and not n.hidden) >= 10 then
@@ -9194,8 +9210,8 @@ begin
 end
 $fn$;
 -- 로그인한 학생은 tree_note_add 로 (쿠키 장식 · 차단 · 정지가 걸린다)
-revoke all on function public.tree_note_add_guest(uuid, text, text, uuid) from public, authenticated;
-grant execute on function public.tree_note_add_guest(uuid, text, text, uuid) to anon;
+revoke all on function public.tree_note_add_guest(uuid, text, text, uuid, text) from public, authenticated;
+grant execute on function public.tree_note_add_guest(uuid, text, text, uuid, text) to anon;
 
 do $do$
 begin
@@ -9206,4 +9222,15 @@ begin
   end if;
 end
 $do$;
+notify pgrst, 'reload schema';
+
+-- ════════════════════════════════════════════════════════════════════
+-- Phase 125 — 트리 편지에 이름 적기 "나는 누구인가요?" (선택)
+--  · 트리에는 그대로 무작위 익명 이름만. 적은 이름은 편지가 열린 뒤 트리 주인에게만 (tree_mine 의 name).
+--  · 스스로 적은 글이라 확인된 이름이 아니다. 규칙 필터 · AI 검토 · 신고 사본에 같이 들어간다.
+--  (tree_notes.sender_name · tree_mine · tree_note_add · tree_note_add_guest · mod_claim · tree_copy_evidence 는 제자리에서 고쳤다)
+--  실DB 는 supabase/migrations/20261223180000_tree_note_name_phase125.sql 을 실행한다 (Phase 124 다음에, 여러 번 실행해도 같다).
+-- ════════════════════════════════════════════════════════════════════
+drop function if exists public.tree_note_add(uuid, text, text, boolean);
+drop function if exists public.tree_note_add_guest(uuid, text, text, uuid);
 notify pgrst, 'reload schema';

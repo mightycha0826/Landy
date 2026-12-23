@@ -234,7 +234,12 @@
 			</div>
 		{:else}
 			<div class="sheet">
-				<p class="from">익명 · {reading.alias}</p>
+				{#if reading.name}
+					<h2>{reading.name}</h2>
+					<p class="from">{reading.alias} · 쓴 사람이 적은 이름이에요</p>
+				{:else}
+					<p class="from">익명 · {reading.alias}</p>
+				{/if}
 				<p class="body" data-wrap-free>{reading.body}</p>
 				<button class="btn-ghost" onclick={hide} disabled={busy}>이 편지 숨기기</button>
 				<button class="btn-text report" onclick={() => (reporting = true)} disabled={busy}>신고하기</button>

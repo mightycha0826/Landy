@@ -7,7 +7,8 @@ import { S } from './state.svelte';
  * 개발자 서버에서는 미리 보기로 부른다 (Phase 119 — 관리자 · 개발자는 이벤트 시작 전에도 보인다).
  */
 export type Skin = 'pine' | 'snow' | 'night';
-export type Note = { id?: number; alias: string; ornament: string; at?: string; body?: string | null };
+/** name — 쓴 사람이 적은 이름 (Phase 125, 선택). 편지가 열린 뒤 주인에게만 온다 */
+export type Note = { id?: number; alias: string; ornament: string; at?: string; body?: string | null; name?: string | null };
 export type MyTree = {
 	active: boolean;
 	open_at?: string;
@@ -43,6 +44,7 @@ export const ORNAMENTS: { code: string; label: string; price: number }[] = [
 	{ code: 'gift', label: '선물 상자', price: 20 }
 ];
 export const NOTE_MAX = 300;
+export const NAME_MAX = 20;
 export const DAILY_MAX = 3;
 
 /** 개발자 서버면 미리 보기로 부른다 — 트리 · 미션 · 상점이 같이 쓴다 (Phase 119) */
@@ -50,11 +52,11 @@ export const pv: { p_preview?: true } = DEV_SERVER ? { p_preview: true } : {};
 export const fetchMyTree = () => rpc<MyTree>('tree_mine', pv);
 export const saveTree = (skin: Skin) => rpc<{ status: 'ok' | 'bad_skin' | 'closed'; token?: string }>('tree_save', { p_skin: skin, ...pv });
 export const viewTree = (token: string) => rpc<TreeView>('tree_view', { p_token: token, ...pv });
-export const addNote = (token: string, ornament: string, body: string) =>
-	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add', { p_token: token, p_ornament: ornament, p_body: body, ...pv });
+export const addNote = (token: string, ornament: string, body: string, name: string) =>
+	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add', { p_token: token, p_ornament: ornament, p_body: body, p_name: name, ...pv });
 /** 로그인 없이 달기 (Phase 124) — 무료 장식만. 하루 3통은 이 브라우저의 무작위 번호로 센다 */
-export const addGuestNote = (token: string, ornament: string, body: string) =>
-	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add_guest', { p_token: token, p_ornament: ornament, p_body: body, p_guest: guestId() });
+export const addGuestNote = (token: string, ornament: string, body: string, name: string) =>
+	rpc<{ status: AddStatus; cookies?: number }>('tree_note_add_guest', { p_token: token, p_ornament: ornament, p_body: body, p_name: name, p_guest: guestId() });
 let guestKey: string | null = null;
 function guestId() {
 	if (guestKey) return guestKey;

@@ -4441,6 +4441,7 @@ console.log('\n[Phase 112] 쿠키 상점 — 배경화면 · 프로필 테두리
 console.log('\n[Phase 111] 크리스마스 뱃지 · 칭호');
 {
 	await db.exec(readFileSync(here + 'migrations/20261220190000_xmas_badges_titles_phase111.sql', 'utf8')); // 앞 검사가 옛 마이그레이션으로 트리 · 상점 함수를 되돌렸다
+	await db.exec(readFileSync(here + 'migrations/20261223180000_tree_note_name_phase125.sql', 'utf8')); // 인자가 는 달기 함수의 옛 판을 지운다
 	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
 	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
 	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
@@ -4563,6 +4564,7 @@ console.log('\n[Phase 123] 로그인 없이 트리 보기');
 console.log('\n[Phase 124] 로그인 없이 트리 편지 달기');
 {
 	await db.exec(readFileSync(here + 'migrations/20261223150000_tree_guest_note_phase124.sql', 'utf8'));
+	await db.exec(readFileSync(here + 'migrations/20261223180000_tree_note_name_phase125.sql', 'utf8')); // 인자가 는 달기 함수의 옛 판을 지운다
 	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
 	const s0 = await one('select xmas_from, xmas_open_at, xmas_until from public.app_settings');
 	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
@@ -4611,12 +4613,46 @@ console.log('\n[Phase 124] 로그인 없이 트리 편지 달기');
 	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
 }
 
+console.log('\n[Phase 125] 트리 편지에 이름 적기');
+{
+	const adm = (await one("select user_id from private.staff where role='admin' limit 1")).user_id;
+	const s0 = await one('select xmas_from, xmas_open_at, xmas_until, ai_moderation from public.app_settings');
+	const setWindow = (from, open, until) => svc('admin_update_settings', { xmas_from: from, xmas_open_at: open, xmas_until: until }, adm);
+	const at = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+	const gid = 'bbbbbbbb-0000-4000-8000-000000000001';
+	await setWindow(at(-24), at(24), at(24 * 7)); // 아직 안 열렸다
+	const [own, w] = [await person('f', 'm'), await person('m', 'f')];
+	const token = (await rpcAs(own, 'tree_save', 'pine')).token;
+	await db.query("update public.app_settings set ai_moderation = true where id");
+	await rpcAs(w, 'tree_note_add', token, 'ball', '고마웠어', false, '  김\n하늘  ');
+	await rpcAs(null, 'tree_note_add_guest', token, 'bell', '손님이야', gid, '옆자리친구');
+	await rpcAs(w, 'tree_note_add', token, 'sock', '이름은 비밀');
+	const views = [await rpcAs(own, 'tree_mine'), await rpcAs(null, 'tree_view', token), await rpcAs(w, 'tree_view', token)].map((v) => JSON.stringify(v));
+	check('★ 열리기 전 · 다른 사람에게는 적은 이름이 없다', !views.some((v) => v.includes('김 하늘') || v.includes('옆자리친구')), views.join(' | '));
+	await setWindow(at(-24), at(-1), at(24 * 7));
+	const notes = (await rpcAs(own, 'tree_mine')).tree.notes;
+	check('★ 열린 뒤 주인에게 적은 이름 (한 줄로 다듬어) · 안 적으면 null', JSON.stringify(notes.map((n) => n.name)) === JSON.stringify(['김 하늘', '옆자리친구', null]) && notes.every((n) => n.alias && n.alias !== n.name), JSON.stringify(notes));
+	check('★ 열린 뒤에도 다른 사람 · 손님에게는 없다', ![await rpcAs(null, 'tree_view', token), await rpcAs(w, 'tree_view', token)].some((v) => /김 하늘|옆자리친구/.test(JSON.stringify(v))));
+	const err = (p) => p.then(() => '', (e) => e.message);
+	check('★ 이름에도 규칙 필터 (학생 · 손님)', /personal_info/.test(await err(rpcAs(w, 'tree_note_add', token, 'ball', '안녕', false, '01012345678'))) && /personal_info/.test(await err(rpcAs(null, 'tree_note_add_guest', token, 'ball', '안녕', gid, '01012345678'))));
+	await rpcAs(null, 'tree_note_add_guest', token, 'ball', '긴 이름', gid, '가'.repeat(50));
+	check('긴 이름은 20자까지', (await one('select max(char_length(sender_name)) n from private.tree_notes where owner_id=$1', [own])).n === 20);
+	const id = (await one("select id from private.tree_notes where sender_name = '옆자리친구'")).id;
+	await db.query("delete from private.mod_queue where not (kind = 'tree' and ref_id = $1)", [id]);
+	const job = (await svc('mod_claim', 1))[0];
+	check('AI 검토에 이름도 같이', job?.text === '[적은 이름: 옆자리친구] 손님이야', JSON.stringify(job));
+	await rpcAs(own, 'tree_note_report', id, 'impersonation', '');
+	check('신고 사본에 이름도 같이', (await one("select e.body from private.letter_report_evidence e join private.letter_reports r on r.id=e.report_id where r.target_type='tree' and r.letter_id=$1", [id])).body.includes('옆자리친구'));
+	await db.query('update public.app_settings set ai_moderation = $1 where id', [s0.ai_moderation]);
+	await setWindow(s0.xmas_from.toISOString(), s0.xmas_open_at.toISOString(), s0.xmas_until.toISOString());
+}
+
 console.log('\n[100] 마이그레이션과 스키마 snapshot 일치');
 {
 	const defs = async () => (await db.query("select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' name, pg_get_functiondef(p.oid) body from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' order by 1")).rows;
 	const before = JSON.stringify(await defs());
 	// 운영에 적용한 순서대로 다시 실행하면 snapshot과 같아야 한다 (뒤 마이그레이션이 앞의 함수를 고쳐 쓴다)
-	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql', '20261222120000_mission_reward_phase122.sql', '20261223120000_tree_guest_view_phase123.sql', '20261223150000_tree_guest_note_phase124.sql'])
+	for (const file of ['20261004020721_project_review_upgrade.sql', '20261004141539_admin_account_deletion.sql', '20261004150534_review_fixes_20261004.sql', '20261006120000_dm_folder_rules.sql', '20261012120000_cnsa_badges_phase90.sql', '20261101120000_cnsa_badges_phase91.sql', '20261102120000_crowd_push_phase92.sql', '20261102130000_anon_friends_phase93.sql', '20261102150000_friend_contact_phase95.sql', '20261110120000_admin_overview_phase96.sql', '20261123130000_seek_hint_letters_open_phase99.sql', '20261123140000_match_nudge_phase100.sql', '20261124120000_disk_io_phase101.sql', '20261124130000_nickname_ticket_phase102.sql', '20261125120000_extend_choice_phase103.sql', '20261125130000_cnsa_badge_ctn_phase104.sql', '20261125140000_letter_gender_word_phase105.sql', '20261125150000_extend_gender_phase106.sql', '20261125160000_four_reveals_phase107.sql', '20261130120000_catfish_event_phase108.sql', '20261220120000_xmas_cookies_phase109.sql', '20261220130000_xmas_missions_phase110.sql', '20261220140000_dev_server_phase118.sql', '20261220150000_xmas_preview_phase119.sql', '20261220160000_xmas_tree_phase113.sql', '20261220170000_tree_safety_phase120.sql', '20261220180000_cookie_shop_phase112.sql', '20261220190000_xmas_badges_titles_phase111.sql', '20261220200000_tree_browse_phase121.sql', '20261222120000_mission_reward_phase122.sql', '20261223120000_tree_guest_view_phase123.sql', '20261223150000_tree_guest_note_phase124.sql', '20261223180000_tree_note_name_phase125.sql'])
 		await db.exec(readFileSync(here + 'migrations/' + file, 'utf8'));
 	check('업그레이드 마이그레이션의 함수가 snapshot과 같음', JSON.stringify(await defs()) === before);
 }

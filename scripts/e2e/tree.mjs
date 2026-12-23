@@ -23,7 +23,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log(`  ${ok ? '
 const browser = await chromium.launch({ executablePath: CHROME });
 
 const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-const notes = (n, body) => Array.from({ length: n }, (_, i) => ({ id: i + 1, alias: ['말랑수달', '새벽펭귄', '노란자몽'][i % 3], ornament: ['ball', 'bell', 'star', 'gift', 'candy', 'sock', 'glass'][i % 7], at: iso(-i * 60), body: body ? `편지 ${i + 1}번이에요. 메리 크리스마스!` : null }));
+const notes = (n, body) => Array.from({ length: n }, (_, i) => ({ id: i + 1, alias: ['말랑수달', '새벽펭귄', '노란자몽'][i % 3], ornament: ['ball', 'bell', 'star', 'gift', 'candy', 'sock', 'glass'][i % 7], at: iso(-i * 60), body: body ? `편지 ${i + 1}번이에요. 메리 크리스마스!` : null, name: body && i === 1 ? '김하늘' : null }));
 
 async function open(state, path) {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -67,7 +67,7 @@ try {
 	console.log('[트리] 처음 — 만들기');
 	{
 		const { ctx, page, calls } = await open({ mine: { active: true, tree: null, open_at: iso(3 * 86400) } }, '/tree');
-		check('★ "내 트리 만들기" · 모양 3종', (await has(page, '내 트리 만들기')) && (await page.getByRole('radio').count()) === 3);
+		check('★ "내 트리 만들기" · 모양 3종', (await has(page, '내 트리 만들기')) && (await page.getByRole('radio').nth(2).waitFor({ timeout: 4000 }).then(() => true, () => false)) && (await page.getByRole('radio').count()) === 3);
 		await page.getByRole('radio', { name: /별밤/ }).click();
 		await page.getByRole('button', { name: '이 모양으로 만들기' }).click();
 		check('★ 만들면 "편지 0통이 도착했어요"', await has(page, '통이 도착했어요'));
@@ -123,7 +123,11 @@ try {
 		await page.waitForTimeout(500);
 		check('숨기면 장식이 하나 줄어든다', (await page.locator('.orn').count()) === 4 && calls.some((c) => c.rpc === 'tree_note_hide' && c.args?.p_id === 1));
 		// 신고 (Phase 120) — 사유를 고르고 신고하면 그 편지는 사라지고 보낸 사람은 차단된다
+		check('★ 트리에는 익명 이름만 (적은 이름은 없다)', (await page.getByText('김하늘').count()) === 0);
 		await page.locator('.orn').first().click();
+		check('★ 열면 쓴 사람이 적은 이름', (await page.getByRole('dialog').getByRole('heading', { name: '김하늘' }).waitFor({ timeout: 3000 }).then(() => true, () => false)) && (await has(page, '새벽펭귄 · 쓴 사람이 적은 이름')));
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `${OUT}/tree-note-name.png` });
 		await page.getByRole('button', { name: '신고하기' }).click();
 		check('신고 사유 · 넷카마는 없다', (await page.getByRole('button', { name: '욕설·괴롭힘' }).count()) === 1 && (await page.getByRole('button', { name: '넷카마 신고' }).count()) === 0);
 		await page.getByRole('button', { name: '욕설·괴롭힘' }).click();
@@ -141,9 +145,10 @@ try {
 		check('장식 7종 (무료 · 20쿠키)', (await page.getByRole('radio').count()) === 7 && (await page.locator('.o [aria-label="쿠키 20개"]').count()) === 3);
 		await page.getByRole('radio', { name: /금종/ }).click();
 		await page.getByRole('textbox', { name: '편지' }).fill('메리 크리스마스! 올해 고마웠어');
+		await page.getByRole('textbox', { name: /나는 누구인가요/ }).fill('김하늘');
 		await page.screenshot({ path: `${OUT}/tree-visit-write.png` });
 		await page.getByRole('button', { name: '달기', exact: true }).click();
-		check('★ 달기 → 서버에 장식 · 본문', await page.waitForFunction(() => true).then(() => calls.some((c) => c.rpc === 'tree_note_add' && c.args?.p_ornament === 'bell' && c.args?.p_body.includes('메리'))));
+		check('★ 달기 → 서버에 장식 · 본문', await page.waitForFunction(() => true).then(() => calls.some((c) => c.rpc === 'tree_note_add' && c.args?.p_ornament === 'bell' && c.args?.p_body.includes('메리') && c.args?.p_name === '김하늘')));
 		check('달았다는 알림', await has(page, '편지를 달았어요'));
 		await ctx.close();
 	}
@@ -241,7 +246,7 @@ try {
 		await write('로그인 없이 달아 봤어');
 		const invited = await page.getByRole('dialog').getByRole('button', { name: '내 트리도 만들기' }).waitFor({ timeout: 4000 }).then(() => true, () => false);
 		const sent = calls.filter((c) => c.rpc === 'tree_note_add_guest');
-		check('★ 손님 함수로 달고 "내 트리도 만들기" 창', invited && sent.length === 1 && sent[0].args.p_ornament === 'sock' && /^[0-9a-f-]{36}$/.test(sent[0].args.p_guest) && !calls.some((c) => c.rpc === 'tree_note_add'), JSON.stringify(calls));
+		check('★ 손님 함수로 달고 "내 트리도 만들기" 창', invited && sent.length === 1 && sent[0].args.p_ornament === 'sock' && sent[0].args.p_name === '' && /^[0-9a-f-]{36}$/.test(sent[0].args.p_guest) && !calls.some((c) => c.rpc === 'tree_note_add'), JSON.stringify(calls));
 		await page.waitForTimeout(400);
 		await page.screenshot({ path: `${OUT}/tree-guest-sent.png` });
 		await page.goBack(); await page.waitForTimeout(500);
@@ -276,7 +281,7 @@ try {
 	}
 	{
 		const { ctx, page } = await open({ view: {} }, '/trees?gate');
-		check('다른 화면은 그대로 설치 안내', page.url().includes('/install'), page.url());
+		check('다른 화면은 그대로 설치 안내', await page.waitForURL(/\/install/, { timeout: 8000 }).then(() => true, () => false), page.url());
 		await ctx.close();
 	}
 	console.log('[트리] 없는 트리');

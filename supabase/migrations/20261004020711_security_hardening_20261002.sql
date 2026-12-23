@@ -67,7 +67,7 @@ begin
         from private.dm_msgs d where q.kind = 'dm' and d.id = q.ref_id
       union all
       -- 트리 편지 (Phase 120) — 앞뒤 대화가 없다
-      select n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
+      select coalesce('[적은 이름: ' || n.sender_name || '] ', '') || n.body, '[]'::jsonb from private.tree_notes n where q.kind = 'tree' and n.id = q.ref_id
     ) x
    where q.status = 'working' and q.claimed_at = now();
   return v_out;

@@ -3,7 +3,7 @@
 	 * 친구 트리 (Phase 113) — 링크(/t/토큰)로 들어온다. 장식과 익명 이름만 보이고 편지 내용은 주인만 크리스마스에 본다.
 	 * 설치 · 로그인 전인 손님(인스타 링크)도 트리를 보고(Phase 123 — 이름 없이 장식만) 무료 장식으로 편지를 단다(Phase 124).
 	 * 손님이 달고 나면 "내 트리도 만들기" → 설치 · 가입.
-	 * "편지 달기" → 장식 고르기(기본 무료 · 고급 20쿠키) → 300자 → 달기. 한 트리에 하루 3통. 내 트리면 /tree 로.
+	 * "편지 달기" → 장식 고르기(기본 무료 · 고급 20쿠키) → 300자 · 이름(선택) → 달기. 한 트리에 하루 3통. 내 트리면 /tree 로.
 	 */
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -14,7 +14,7 @@
 	import Ornament from '$lib/ui/Ornament.svelte';
 	import CookieAmount from '$lib/xmas/CookieAmount.svelte';
 	import { S, UI, errMsg, toast } from '$lib/state.svelte';
-	import { DAILY_MAX, NOTE_MAX, ORNAMENTS, addError, addGuestNote, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
+	import { DAILY_MAX, NAME_MAX, NOTE_MAX, ORNAMENTS, addError, addGuestNote, addNote, dDayText, syncCookies, viewTree, type TreeView } from '$lib/tree';
 
 	const token = $derived(page.params.token ?? '');
 	const guest = $derived(!UI.standalone || !S.session);
@@ -26,6 +26,8 @@
 	let invite = $state(false);
 	let orn = $state('ball');
 	let body = $state('');
+	/** 나는 누구인가요? (Phase 125) — 트리에는 익명 그대로, 편지를 열 때 주인에게만 */
+	let who = $state('');
 	let busy = $state(false);
 
 	async function load() {
@@ -60,7 +62,7 @@
 		if (!body.trim()) return toast('편지를 적어 주세요');
 		busy = true;
 		try {
-			const r = await (anon ? addGuestNote : addNote)(token, orn, body);
+			const r = await (anon ? addGuestNote : addNote)(token, orn, body, who);
 			syncCookies(r.cookies);
 			if (r.status === 'ok') {
 				writing = false;
@@ -132,6 +134,11 @@
 			{#if price}<p class="muted small have">가진 쿠키 <CookieAmount n={data.cookies ?? 0} size={14} /></p>{/if}
 			<textarea class="field" bind:value={body} maxlength={NOTE_MAX} rows="5" placeholder="크리스마스에 열릴 편지를 적어 주세요" aria-label="편지"></textarea>
 			<p class="count num">{body.length}/{NOTE_MAX}</p>
+			<label class="who">
+				<span>나는 누구인가요? <small class="muted">선택</small></span>
+				<input class="field" bind:value={who} maxlength={NAME_MAX} placeholder="이름" autocomplete="off" aria-describedby="who-hint" />
+			</label>
+			<p class="muted hint" id="who-hint">트리에는 익명으로 달리고, 편지를 열면 이 이름이 보여요</p>
 			<button class="btn xm-red" onclick={send} disabled={busy || !body.trim()} aria-busy={busy}>{#if busy}다는 중{:else if price}<CookieAmount n={price} size={18} /> 로 달기{:else}달기{/if}</button>
 		</div>
 	</Sheet>
@@ -222,8 +229,25 @@
 		color: var(--text-2);
 	}
 	textarea {
+		flex: none;
 		width: 100%;
+		height: 116px;
+		padding: 14px 16px;
 		resize: none;
+	}
+	.who {
+		display: grid;
+		gap: 6px;
+		font-size: 14px;
+		font-weight: 650;
+	}
+	.hint {
+		margin: -4px 0 0;
+		font-size: 12px;
+	}
+	.who small {
+		font-size: 12px;
+		font-weight: 400;
 	}
 	.count {
 		margin: -4px 0 0;

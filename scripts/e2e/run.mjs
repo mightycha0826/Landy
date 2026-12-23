@@ -89,7 +89,7 @@ try {
 		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(14)} ${pass} passed, ${fail} failed  (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 		if (!ok) console.log(log.replace(/^/gm, '      '));
 		// GitHub Actions — 실패한 검사를 실행 화면 맨 위(주석)에도
-		if (!ok && process.env.GITHUB_ACTIONS) console.log(`::error title=${name}::${(log.match(/^.*(?:\bFAIL\b|Error:).*$/gm) ?? [log.slice(-500)]).slice(0, 8).join(' / ').slice(0, 1500)}`);
+		if (!ok && process.env.GITHUB_ACTIONS) console.log(`::error title=${name}::${(log.match(/^.*(?:\bFAIL\b|Error:|  @ \d).*$/gm) ?? [log.slice(-500)]).slice(0, 8).join(' / ').replace(/\s*\n\s*/g, ' / ').slice(0, 1500)}`);
 		// 다른 설정의 Vite가 같은 .svelte-kit 생성물을 갱신하지 않도록 서버를 겹쳐 두지 않는다.
 		if (NEEDS_SERVER.has(name)) { server?.stop(); server = null; }
 	}

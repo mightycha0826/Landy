@@ -989,9 +989,12 @@ node scripts/dev-user.mjs simbun-test3@cnsa.hs.kr 비밀번호 m      # 성별�
       오늘의 미션은 채팅 홈 맨 위 자동 슬라이드 배너(미션 · 내 트리 · 친구 트리 · 쿠키 상점)로. 프로필: 매너 온도 옆 쿠키, 닉네임 옆 펜 → 가운데 "이름을 변경하시겠습니까?" 창(변경권 얻는 법 펼침), 변경권 줄은 뺐다.
       트리 장면 · 장식 · 상점 · 미션을 크리스마스 색(--xm-*)으로 다시 그렸고, 쿠키는 "쿠키 300개" 대신 쿠키 그림 + 숫자.
       실DB 미반영 (`supabase/migrations/20261220200000_tree_browse_phase121.sql`). 스키마 테스트 [Phase 121] · 화면 tree · missions · shop.
+- [ ] **Phase 125 — 트리 편지에 이름 적기** — 편지를 달 때 "나는 누구인가요?"(선택, 20자). 트리에는 그대로 무작위 익명 이름만 보이고, 편지가 열린 뒤 주인이 읽을 때만 적은 이름이 나온다(`tree_mine` 의 `name`).
+      스스로 적은 글이라 확인된 이름이 아니다 — 읽는 창에 "쓴 사람이 적은 이름". 규칙 필터 · AI 검토 · 신고 사본에 같이 들어간다.
+      실DB 미반영 (`supabase/migrations/20261223180000_tree_note_name_phase125.sql`, Phase 124 다음에 — 앱 업데이트보다 먼저). 스키마 테스트 [Phase 125] · 화면 tree.
 - [ ] **Phase 124 — 로그인 없이 트리 편지 달기** — 트리 링크로 온 손님이 무료 장식 4종으로 바로 단다(`tree_note_add_guest`, anon). 달고 나면 "내 트리도 만들기" → 설치 · 가입.
       한도: 한 브라우저가 한 트리에 하루 3통 · 한 트리가 손님 편지 하루 30통 · 한 인터넷 주소에서 한 시간 100통(기숙사 와이파이는 모두 같은 주소라 넉넉히). 주소는 바꾼 값으로 하루만 둔다.
-      규칙 필터 · AI 검토는 똑같이. 주인이 신고하면 숨고 신고함에 "비로그인"으로 — 정지할 계정은 없고 그 브라우저의 다음 편지를 버린다. 도배가 심하면 `revoke execute on function public.tree_note_add_guest(uuid, text, text, uuid) from anon;`.
+      규칙 필터 · AI 검토는 똑같이. 주인이 신고하면 숨고 신고함에 "비로그인"으로 — 정지할 계정은 없고 그 브라우저의 다음 편지를 버린다. 도배가 심하면 `revoke execute on function public.tree_note_add_guest(uuid, text, text, uuid, text) from anon;`.
       실DB 미반영 (`supabase/migrations/20261223150000_tree_guest_note_phase124.sql`, Phase 123 다음에 — 앱 업데이트보다 먼저). 스키마 테스트 [Phase 124] · 화면 tree.
 - [ ] **Phase 123 — 트리 링크는 로그인 없이 보기** — 인스타 · 카카오톡에서 `/t/토큰` 을 누르면 설치 · 로그인 없이 트리가 바로 보인다.
       손님(anon)은 모양 · 장식 · 공개 시각만 받는다 — 주인 실명 · 보낸 사람의 익명 이름 · 편지 내용은 서버가 주지 않는다. 편지 달기는 설치 · 로그인으로 안내.
