@@ -130,6 +130,10 @@ try {
 		const sw = page.getByRole('link', { name: '익명편지 쓰러가기' });
 		check('★ 왼쪽 위 작은 "익명편지 쓰러가기"', (await sw.count()) === 1 && (await sw.boundingBox()).x < 60);
 		check('친구 트리 꾸미러 가기 단추 · 링크 붙여 넣기 칸은 없다', (await page.getByRole('link', { name: '다른 친구 트리 꾸미러 가기' }).count()) === 1 && (await page.getByLabel('친구 트리 링크').count()) === 0);
+		check('★ 나무 아래 선물 · 눈이 내린다', (await page.locator('.tree .gift').count()) === 5 && await page.locator('.flakes i').first().evaluate(async (el) => { const y = () => el.getBoundingClientRect().y; const a = y(); await new Promise((r) => setTimeout(r, 300)); return y() !== a; }));
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		check('움직임 줄이기면 멈춘 눈', await page.locator('.flakes i').first().evaluate(async (el) => { await new Promise((r) => setTimeout(r, 100)); const y = () => el.getBoundingClientRect().y; const a = y(); await new Promise((r) => setTimeout(r, 300)); return y() === a; }));
+		await page.emulateMedia({ reducedMotion: null });
 		await page.screenshot({ path: `${OUT}/tree-letters-tab.png` });
 		await sw.click();
 		await page.waitForURL(/mail=1/);

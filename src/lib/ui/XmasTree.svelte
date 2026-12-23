@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * 크리스마스 트리 (Phase 113 · 납작한 그림으로 다시) — 바탕 한 색 위에 초록 세 층(아래로 볼록한 물결 끝) · 금빛 줄과 구슬 · 별 · 줄기.
+	 * 크리스마스 트리 (Phase 113 · 납작한 그림으로 다시) — 바탕 한 색 위에 초록 세 층(아래로 볼록한 물결 끝) · 금빛 줄과 구슬 · 별 · 줄기 · 아래에 선물 상자. 눈이 내린다(작은 카드는 빼고).
 	 * 모양(skin): pine 크림 바탕 · snow 가지 끝에 눈 · night 밤 바탕에 별.
 	 * 편지 하나가 장식 하나 — 한 쪽에 12개, 넘으면 쪽 넘기기. 장식 아래에 보낸 사람의 익명 이름. onpick 이면 장식을 누른다.
 	 * small — 둘러보기 카드용 (이름 없이 작게).
@@ -80,6 +80,22 @@
 		return `${150 + r * Math.cos(a)},${46 + r * Math.sin(a)}`;
 	}).join(' ');
 	const DOTS = [[30, 40], [70, 92], [258, 52], [272, 140], [36, 176], [226, 24], [96, 30], [262, 230], [22, 260]];
+	// 나무 아래 선물 [왼쪽, 폭, 높이, 상자색, 리본색] — 뒤에 놓인 것부터. 바닥은 앞의 것일수록 조금 아래
+	const GIFTS: [number, number, number, string, string][] = [
+		[84, 30, 32, '#e8b84a', '#c8392f'],
+		[184, 28, 34, '#f6f3ea', '#2f6f3e'],
+		[56, 36, 24, '#c8392f', '#f6f3ea'],
+		[108, 26, 20, '#4f7fa8', '#f6f3ea'],
+		[206, 40, 26, '#c8392f', '#e8b84a']
+	];
+	// 눈송이 — 자리 · 크기 · 빠르기를 흩어 놓는다 (움직임 줄이기면 이 자리에 멈춰 있다)
+	const FLAKES = Array.from({ length: 22 }, (_, i) => ({
+		x: (i * 37 + 5) % 100,
+		y: (i * 151 + 20) % 440,
+		d: 4 + (i % 3) * 1.5,
+		t: 8 + ((i * 5) % 7),
+		dx: ((i * 17) % 41) - 20
+	}));
 </script>
 
 <div class="tree {skin}" class:small style:background={BG[skin] ?? BG.pine}>
@@ -103,7 +119,28 @@
 		{/each}
 
 		<polygon points={STAR} fill={GOLD} stroke={GOLD} stroke-width="7" stroke-linejoin="round" />
+
+		{#each GIFTS as [x, w, h, box, rib], i (i)}
+			{@const y = (i < 2 ? 350 : 356) - h}
+			{@const c = x + w / 2}
+			<g class="gift">
+				<path d="M{c} {y} q-9 -11 -11 -4 q-1 5 11 4 q9 -11 11 -4 q1 5 -11 4" fill="none" stroke={rib} stroke-width="3" stroke-linejoin="round" />
+				<rect {x} {y} width={w} height={h} rx="2.5" fill={box} />
+				<rect x={x + 1} y={y + 7} width={w - 2} height="2" fill="#000" opacity="0.14" />
+				<rect x={c - 2.5} {y} width="5" height={h} fill={rib} />
+				<rect x={x - 2} {y} width={w + 4} height="7" rx="2" fill={box} />
+				<rect x={c - 2.5} {y} width="5" height="7" fill={rib} />
+			</g>
+		{/each}
 	</svg>
+
+	{#if !small}
+		<div class="flakes" aria-hidden="true">
+			{#each FLAKES as f, i (i)}
+				<i style:left="{f.x}%" style:top="{f.y}px" style:width="{f.d}px" style:height="{f.d}px" style:--y="{f.y}px" style:--dx="{f.dx}px" style:animation-duration="{f.t}s" style:animation-delay="{-((i * 1.7) % f.t)}s"></i>
+			{/each}
+		</div>
+	{/if}
 
 	{#each shown as n, i (pageNo * PER + i)}
 		{@const [x, y] = SLOTS[i]}
@@ -149,6 +186,24 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+	}
+	/* 눈 — 나무 앞, 장식 · 이름표 뒤. 누르는 것을 가리지 않는다 */
+	.flakes {
+		position: absolute;
+		inset: 0;
+		overflow: hidden; /* 떨어지는 눈이 트리 칸을 안쪽에서 스크롤시키지 않게 */
+		pointer-events: none;
+	}
+	.flakes i {
+		position: absolute;
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 0 3px rgb(70 95 130 / 0.5);
+		animation: fall linear infinite;
+	}
+	@keyframes fall {
+		from { transform: translate(0, calc(-12px - var(--y))); }
+		to { transform: translate(var(--dx), calc(490px - var(--y))); }
 	}
 	.orn {
 		position: absolute;
