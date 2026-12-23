@@ -1,12 +1,13 @@
 <script lang="ts">
 	/**
 	 * 내 트리 (Phase 113 · 121) — 익명편지 탭(이벤트 기간)과 /tree 가 같이 쓴다.
-	 * 처음이면 모양을 골라 만들고, 있으면 달린 장식 · 받은 편지 수 · 크리스마스까지 D-day · 링크 보내기 · 친구 트리 둘러보기(/trees).
+	 * 처음이면 모양을 골라 만들고, 있으면 달린 장식 · 받은 편지 수 · 크리스마스까지 D-day · 스토리에 공유하기 · 친구 트리 둘러보기(/trees).
 	 * 12/25(트리 공개 시각) 전에는 나도 편지 내용을 못 본다 — 서버가 본문을 빼고 준다. 공개 뒤에는 장식을 눌러 읽고, 숨기거나 신고한다.
 	 */
 	import Sheet from '$lib/ui/Sheet.svelte';
 	import XmasTree from '$lib/ui/XmasTree.svelte';
 	import ReportPicker from '$lib/ui/ReportPicker.svelte';
+	import { storyImage } from './storyImage';
 	import type { ReportReason } from '$lib/chat/types';
 	import { S, errMsg, toast } from '$lib/state.svelte';
 	import { SKINS, dDayText, fetchMyTree, hideNote, reportNote, saveTree, treeLink, type MyTree, type Note, type Skin } from '$lib/tree';
@@ -46,6 +47,43 @@
 			toast(errMsg(e));
 		} finally {
 			busy = false;
+		}
+	}
+
+	// ── 스토리에 공유하기 — 그림을 미리 만들어 창에 보여 주고, 누르면 링크를 복사하며 공유 창을 연다 ──
+	// (누른 뒤에 그리면 아이폰이 공유 창을 막는다. 주소만 넘기면 인스타 스토리가 받지 않는다)
+	let treeEl = $state<HTMLElement>();
+	let story = $state<{ file: File | null; src: string } | null>(null);
+
+	async function openStory() {
+		const el = treeEl?.querySelector<HTMLElement>('.tree');
+		if (!el || story) return;
+		story = { file: null, src: '' };
+		try {
+			const file = await storyImage(el);
+			if (story) story = { file, src: URL.createObjectURL(file) };
+		} catch {
+			story = null;
+			toast('이미지를 만들지 못했어요. 다시 눌러 주세요');
+		}
+	}
+	function closeStory() {
+		if (story?.src) URL.revokeObjectURL(story.src);
+		story = null;
+	}
+	async function shareStory() {
+		if (!tree || !story?.file) return;
+		const { file, src } = story;
+		// 기다리지 않는다 — 기다리면 공유 창을 여는 "누름"이 끝난 것으로 친다
+		void navigator.clipboard?.writeText(treeLink(location.origin, tree.token)).then(() => toast('링크를 복사했어요'), () => {});
+		if (navigator.canShare?.({ files: [file] })) {
+			await navigator.share({ files: [file] }).catch(() => {}); // 공유 창을 닫음
+		} else {
+			// 그림 공유가 안 되는 브라우저 — 저장
+			const a = document.createElement('a');
+			a.href = src;
+			a.download = file.name;
+			a.click();
 		}
 	}
 
@@ -138,10 +176,10 @@
 				{#if data.opened}장식을 눌러 편지를 읽어 보세요{:else}<span class="xm-dday num">{dDayText(data.open_at, S.now)}</span>크리스마스에 열려요{/if}
 			</p>
 		</div>
-		<XmasTree skin={tree.skin} notes={tree.notes} onpick={open} />
+		<div bind:this={treeEl}><XmasTree skin={tree.skin} notes={tree.notes} onpick={open} /></div>
 		<a class="btn xm-green" href="/trees">다른 친구 트리 꾸미러 가기</a>
 		<div class="duo">
-			<button class="btn-ghost" onclick={share}>내 트리 링크 보내기</button>
+			<button class="btn-ghost" onclick={openStory}>스토리에 공유하기</button>
 			<button class="btn-ghost" onclick={() => (skinOpen = true)}>모양 바꾸기</button>
 		</div>
 	{/if}
@@ -157,6 +195,24 @@
 		{/each}
 	</div>
 {/snippet}
+
+{#if story}
+	<Sheet onclose={closeStory} label="스토리에 공유하기">
+		<div class="sheet">
+			<h2>스토리에 공유하기</h2>
+			<div class="story">
+				{#if story.src}<img src={story.src} alt="내 트리 스토리 이미지" />{:else}<i class="skeleton" aria-hidden="true"></i>{/if}
+				<ol>
+					<li>아래 단추를 누르고 <b>인스타그램</b>의 스토리를 골라요</li>
+					<li>스토리에서 스티커의 <b>링크</b>를 골라요</li>
+					<li>복사된 내 트리 링크를 <b>붙여 넣어요</b></li>
+				</ol>
+			</div>
+			<button class="btn xm-red" onclick={shareStory} disabled={!story.file}>링크 복사하고 공유하기</button>
+			<button class="btn-ghost" onclick={share}>링크만 보내기</button>
+		</div>
+	</Sheet>
+{/if}
 
 {#if skinOpen}
 	<Sheet onclose={() => (skinOpen = false)} label="트리 모양 바꾸기">
@@ -249,6 +305,27 @@
 		flex-direction: column;
 		gap: 12px;
 		padding: 16px var(--pad) 8px;
+	}
+	.story {
+		display: grid;
+		grid-template-columns: 112px 1fr;
+		align-items: center;
+		gap: 16px;
+	}
+	.story img,
+	.story i {
+		display: block;
+		width: 112px;
+		aspect-ratio: 9 / 16;
+		border-radius: 12px;
+	}
+	.story ol {
+		display: grid;
+		gap: 10px;
+		margin: 0;
+		padding-left: 20px;
+		font-size: 14px;
+		line-height: 1.5;
 	}
 	.from {
 		margin: 0;

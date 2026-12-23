@@ -1,6 +1,7 @@
 import { ROOT, CHROME, OUT } from './_env.mjs';
 import { spawn, stopProcess } from './_process.mjs';
 import { chromium } from 'playwright-core';
+import { writeFileSync } from 'node:fs';
 // 내 트리에 편지를 달아줘 (Phase 113) — 트리 만들기 · 공개 전 잠금 · 공개 뒤 읽기 · 친구 트리에 달기.
 const PORT = 5189;
 const BASE = `http://localhost:${PORT}`;
@@ -71,7 +72,7 @@ try {
 		await page.getByRole('button', { name: '이 모양으로 만들기' }).click();
 		check('★ 만들면 "편지 0통이 도착했어요"', await has(page, '통이 도착했어요'));
 		check('고른 모양으로 저장', calls.some((c) => c.rpc === 'tree_save' && c.args?.p_skin === 'night'));
-		check('링크 보내기 단추', (await page.getByRole('button', { name: '내 트리 링크 보내기' }).count()) === 1);
+		check('스토리에 공유하기 단추', (await page.getByRole('button', { name: '스토리에 공유하기' }).count()) === 1);
 		await ctx.close();
 	}
 	console.log('[트리] 공개 전');
@@ -82,6 +83,35 @@ try {
 		await page.screenshot({ path: `${OUT}/tree-mine-locked.png` });
 		await page.locator('.orn').first().click();
 		check('★ 공개 전엔 장식을 눌러도 안 열린다', (await has(page, '크리스마스에 열어 볼 수 있어요')) && (await page.locator('.body').count()) === 0);
+		await ctx.close();
+	}
+	console.log('[트리] 스토리에 공유하기');
+	{
+		const { ctx, page } = await open({ mine: { active: true, opened: false, open_at: iso(3 * 86400), tree: { token: TOKEN, skin: 'night', notes: notes(12, false) } } }, '/tree');
+		await page.evaluate(() => {
+			window.shared = [];
+			navigator.canShare = () => true;
+			navigator.share = async (d) => void window.shared.push(d);
+			Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => void (window.copied = t) } });
+		});
+		await page.getByRole('button', { name: '스토리에 공유하기' }).click();
+		const img = page.getByRole('img', { name: '내 트리 스토리 이미지' });
+		await img.waitFor({ timeout: 6000 }).catch(() => {});
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `${OUT}/tree-story-sheet.png` });
+		await page.getByRole('button', { name: '링크 복사하고 공유하기' }).click();
+		const r = await page.evaluate(async () => {
+			const f = window.shared[0]?.files?.[0];
+			if (!f) return null;
+			const b = await createImageBitmap(f);
+			const bytes = new Uint8Array(await f.arrayBuffer());
+			let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+			return { type: f.type, w: b.width, h: b.height, keys: Object.keys(window.shared[0]), copied: window.copied, png: btoa(s) };
+		});
+		if (r) writeFileSync(`${OUT}/tree-story.png`, Buffer.from(r.png, 'base64'));
+		check('★ 1080×1920 그림을 공유하고 내 트리 링크를 복사', r?.type === 'image/png' && r.w === 1080 && r.h === 1920 && r.keys.join() === 'files' && r.copied === `${BASE}/t/${TOKEN}`, JSON.stringify({ ...r, png: 0 }));
+		await page.getByRole('button', { name: '링크만 보내기' }).click();
+		check('링크만 보내기는 주소로', await page.evaluate((t) => window.shared[1]?.url.endsWith(t), TOKEN));
 		await ctx.close();
 	}
 	console.log('[트리] 공개 뒤');
